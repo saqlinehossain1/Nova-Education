@@ -34,7 +34,12 @@ export const AuthProvider = ({ children }) => {
     if (contentType && contentType.includes('application/json')) {
       return await response.json();
     }
-    throw new Error(`Backend connection error (${response.status}). Please check your Render URL setting.`);
+    // Non-JSON response usually means wrong URL or server is down
+    const bodyText = await response.text().catch(() => '');
+    const hint = response.status === 404
+      ? `API route not found (404). Server returned HTML instead of JSON. URL: ${response.url}`
+      : `Server error (${response.status}): ${bodyText.substring(0, 100)}`;
+    throw new Error(hint);
   };
 
   useEffect(() => {

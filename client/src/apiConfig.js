@@ -1,25 +1,30 @@
-// Centralized API Base URL configuration with auto-detection & URL normalization
-const RENDER_BACKEND_URL = 'https://nova-education-api.onrender.com/api';
+// Centralized API configuration
+// VITE_API_URL must be set in Netlify environment variables
+// Fallback: hardcoded Render production URL
 
-const isLocalhost = Boolean(
-  typeof window !== 'undefined' && (
+const RENDER_BACKEND_URL = 'https://nova-education-api.onrender.com';
+
+const getBaseUrl = () => {
+  // 1. Prefer explicit env var set in Netlify dashboard
+  const envUrl = import.meta.env.VITE_API_URL;
+  if (envUrl) {
+    const cleaned = envUrl.trim().replace(/\/+$/, '');
+    return cleaned.endsWith('/api') ? cleaned : `${cleaned}/api`;
+  }
+
+  // 2. Local development
+  if (typeof window !== 'undefined' && (
     window.location.hostname === 'localhost' ||
-    window.location.hostname === '[::1]' ||
-    window.location.hostname.match(/^127(?:\.(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)){3}$/)
-  )
-);
+    window.location.hostname === '127.0.0.1'
+  )) {
+    return 'http://localhost:5000/api';
+  }
 
-let rawUrl = (
-  import.meta.env.VITE_API_URL || 
-  (isLocalhost ? 'http://localhost:5000/api' : RENDER_BACKEND_URL)
-).trim().replace(/\/+$/, '');
+  // 3. Production fallback (Netlify -> Render)
+  return `${RENDER_BACKEND_URL}/api`;
+};
 
-// Smart normalization: ensure /api path is always included
-if (!rawUrl.endsWith('/api')) {
-  rawUrl = `${rawUrl}/api`;
-}
-
-export const API_BASE_URL = rawUrl;
+export const API_BASE_URL = getBaseUrl();
 export const SERVER_BASE_URL = API_BASE_URL.replace(/\/api\/?$/, '');
 
 export const getImageUrl = (url) => {
