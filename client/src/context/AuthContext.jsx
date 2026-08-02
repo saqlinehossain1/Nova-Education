@@ -29,6 +29,14 @@ export const AuthProvider = ({ children }) => {
     setUser(null);
   };
 
+  const parseSafeJson = async (response, fallbackMsg) => {
+    const contentType = response.headers.get('content-type');
+    if (contentType && contentType.includes('application/json')) {
+      return await response.json();
+    }
+    throw new Error(`Backend connection error (${response.status}). Please check your Render URL setting.`);
+  };
+
   useEffect(() => {
     const fetchUser = async () => {
       if (!token) {
@@ -52,7 +60,7 @@ export const AuthProvider = ({ children }) => {
         });
 
         if (response.ok) {
-          const data = await response.json();
+          const data = await parseSafeJson(response, 'User verification failed');
           setUser(data);
         } else {
           // Token expired (401) or invalid
@@ -81,7 +89,7 @@ export const AuthProvider = ({ children }) => {
         body: JSON.stringify({ email, password }),
       });
 
-      const data = await response.json();
+      const data = await parseSafeJson(response, 'Login failed');
 
       if (!response.ok) {
         throw new Error(data.message || 'Login failed');
@@ -114,7 +122,7 @@ export const AuthProvider = ({ children }) => {
         body: JSON.stringify(userData),
       });
 
-      const data = await response.json();
+      const data = await parseSafeJson(response, 'Registration failed');
 
       if (!response.ok) {
         throw new Error(data.message || 'Registration failed');
@@ -144,7 +152,7 @@ export const AuthProvider = ({ children }) => {
         },
       });
       if (response.ok) {
-        const data = await response.json();
+        const data = await parseSafeJson(response, 'Refresh failed');
         setUser(data);
       } else {
         logout();
