@@ -6,8 +6,22 @@ const connectDB = require('./config/db');
 // Load environment variables from .env
 dotenv.config();
 
-// Connect to MongoDB
-connectDB();
+const seedDB = require('./scripts/seed');
+const User = require('./models/User');
+
+// Connect to MongoDB and auto-seed if empty
+connectDB().then(async () => {
+  try {
+    const userCount = await User.countDocuments();
+    if (userCount === 0) {
+      console.log('No users found in database. Running automatic database seeder...');
+      await seedDB();
+      console.log('Automatic database seeding complete.');
+    }
+  } catch (err) {
+    console.error('Auto-seed check error:', err);
+  }
+});
 
 const app = express();
 

@@ -498,12 +498,18 @@ const seedDB = async () => {
     });
     console.log('Seeded Teacher Class Payments.');
 
-    mongoose.connection.close();
-    console.log('Database connection closed.');
+    if (require.main === module) {
+      mongoose.connection.close();
+      console.log('Database connection closed.');
+    }
   } catch (error) {
     console.error('Error seeding database:', error);
-    process.exit(1);
+    if (require.main === module) process.exit(1);
   }
 };
 
-seedDB();
+if (require.main === module) {
+  seedDB();
+}
+
+module.exports = seedDB;
