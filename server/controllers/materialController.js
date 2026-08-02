@@ -88,6 +88,8 @@ const createMaterial = async (req, res) => {
   }
 };
 
+const { deleteImageByUrl } = require('../utils/deleteImage');
+
 // @desc    Delete study material
 // @route   DELETE /api/materials/:id
 // @access  Private/Teacher/Admin
@@ -101,6 +103,10 @@ const deleteMaterial = async (req, res) => {
     // Only allow admin or the teacher who uploaded it to delete
     if (req.user.role !== 'admin' && material.uploadedBy.toString() !== req.user._id.toString()) {
       return res.status(403).json({ message: 'Not authorized to delete this study material' });
+    }
+
+    if (material.url) {
+      await deleteImageByUrl(material.url);
     }
 
     await material.deleteOne();
@@ -127,10 +133,10 @@ const updateMaterial = async (req, res) => {
       return res.status(403).json({ message: 'Not authorized to update this study material' });
     }
 
-    if (title) material.title = title.trim();
-    if (topic !== undefined) material.topic = topic.trim();
-    if (category) material.category = category;
-    if (url) material.url = url.trim();
+    if (url && url.trim() !== material.url) {
+      await deleteImageByUrl(material.url);
+      material.url = url.trim();
+    }
     if (lectureNumber) material.lectureNumber = Number(lectureNumber);
 
     await material.save();

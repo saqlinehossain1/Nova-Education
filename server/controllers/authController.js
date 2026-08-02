@@ -128,6 +128,8 @@ const getMe = async (req, res) => {
   }
 };
 
+const { deleteImageByUrl } = require('../utils/deleteImage');
+
 // @desc    Update user profile details
 // @route   PUT /api/auth/profile
 // @access  Private
@@ -139,6 +141,11 @@ const updateProfile = async (req, res) => {
     }
 
     const { name, email, phoneNumber, whatsappNumber, college, district, preferredUniversity, password, profileImage } = req.body;
+
+    // Clean up old profile image from Cloudinary/local if being replaced or removed
+    if (profileImage !== undefined && user.profileImage && profileImage !== user.profileImage) {
+      await deleteImageByUrl(user.profileImage);
+    }
 
     // Enforce role-based editing constraints: Only admin can change general info. Non-admins can ONLY change WhatsApp Number & Password.
     if (user.role === 'admin') {

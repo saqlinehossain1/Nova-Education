@@ -65,6 +65,8 @@ const createCourse = async (req, res) => {
   }
 };
 
+const { deleteImageByUrl } = require('../utils/deleteImage');
+
 // @desc    Update a course
 // @route   PUT /api/courses/:id
 // @access  Private/Admin or Teacher
@@ -74,6 +76,11 @@ const updateCourse = async (req, res) => {
 
     if (!course) {
       return res.status(404).json({ message: 'Course not found' });
+    }
+
+    // If course image is being updated/replaced, clean up the old image from Cloudinary/local
+    if (req.body.image !== undefined && course.image && req.body.image !== course.image) {
+      await deleteImageByUrl(course.image);
     }
 
     const updatedCourse = await Course.findByIdAndUpdate(
@@ -98,6 +105,11 @@ const deleteCourse = async (req, res) => {
 
     if (!course) {
       return res.status(404).json({ message: 'Course not found' });
+    }
+
+    // Clean up course image from Cloudinary/local
+    if (course.image) {
+      await deleteImageByUrl(course.image);
     }
 
     await course.deleteOne();

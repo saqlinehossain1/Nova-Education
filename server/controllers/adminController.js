@@ -241,6 +241,8 @@ const toggleUserStatus = async (req, res) => {
   }
 };
 
+const { deleteImageByUrl } = require('../utils/deleteImage');
+
 // @desc    Delete user (Admin only)
 // @route   DELETE /api/admin/users/:id
 // @access  Private/Admin
@@ -267,6 +269,10 @@ const deleteUserByAdmin = async (req, res) => {
       if (!isRequesterSuperAdmin) {
         return res.status(403).json({ message: 'Only Super Admins can delete admin accounts' });
       }
+    }
+
+    if (user.profileImage) {
+      await deleteImageByUrl(user.profileImage);
     }
 
     await User.findByIdAndDelete(req.params.id);

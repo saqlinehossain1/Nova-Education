@@ -56,6 +56,8 @@ router.post('/', protect, upload.single('image'), async (req, res) => {
   }
 });
 
+const { deleteImageByUrl } = require('../utils/deleteImage');
+
 // @desc    Delete an image (Cloudinary or local uploads)
 // @route   DELETE /api/upload
 // @access  Private
@@ -66,30 +68,7 @@ router.delete('/', protect, async (req, res) => {
       return res.status(400).json({ message: 'imageUrl is required' });
     }
 
-    if (imageUrl.includes('res.cloudinary.com')) {
-      // Delete from Cloudinary
-      try {
-        const parts = imageUrl.split('/');
-        const filenameWithExt = parts.pop();
-        const folderName = parts[parts.length - 1];
-        const publicId = `${folderName}/${filenameWithExt.split('.')[0]}`;
-        await cloudinary.uploader.destroy(publicId);
-      } catch (cloudErr) {
-        console.warn('Cloudinary image destroy warning:', cloudErr.message);
-      }
-    } else if (imageUrl.includes('/uploads/')) {
-      // Delete from local ./uploads directory
-      try {
-        const filename = path.basename(imageUrl);
-        const filePath = path.join(uploadsDir, filename);
-        if (fs.existsSync(filePath)) {
-          fs.unlinkSync(filePath);
-        }
-      } catch (fsErr) {
-        console.warn('Local file delete error:', fsErr.message);
-      }
-    }
-
+    await deleteImageByUrl(imageUrl);
     res.json({ message: 'Image deleted successfully' });
   } catch (error) {
     console.error('Delete image error:', error);
