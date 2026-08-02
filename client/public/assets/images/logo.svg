@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 150" width="100%" height="100%">
+    <defs>
+        <!-- Import typography directly inside the SVG so it matches the website styling -->
+        <style>
+            @import url('https://fonts.googleapis.com/css2?family=Inter:wght@600;700&amp;family=Poppins:wght@700;800&amp;display=swap');
+            
+            .brand-infinity {
+                stroke: url(#brand-grad-horiz);
+                stroke-width: 14;
+                stroke-linecap: round;
+                fill: none;
+                filter: drop-shadow(0px 2px 4px rgba(21, 128, 61, 0.1));
+            }
+            .brand-star {
+                fill: #22C55E;
+                filter: drop-shadow(0px 0px 4px rgba(34, 197, 94, 0.5));
+            }
+            .brand-arrow {
+                fill: #22C55E;
+            }
+            .logo-title {
+                font-family: 'Poppins', sans-serif;
+                font-weight: 800;
+                font-size: 50px;
+                letter-spacing: -1px;
+            }
+            .logo-tagline {
+                font-family: 'Inter', sans-serif;
+                font-weight: 700;
+                font-size: 14px;
+                letter-spacing: 5px;
+                fill: #4B5563; /* Charcoal neutral */
+            }
+            .brand-green {
+                fill: #15803D; /* Forest Green */
+            }
+            .brand-dark {
+                fill: #111827; /* Dark Charcoal */
+            }
+        </style>
+        
+        <!-- Smooth brand color gradient matching the original loop -->
+        <linearGradient id="brand-grad-horiz" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#15803D" />   <!-- Deep forest green -->
+            <stop offset="60%" stop-color="#22C55E" />  <!-- Bright emerald -->
+            <stop offset="100%" stop-color="#4ADE80" /> <!-- Mint accent -->
+        </linearGradient>
+    </defs>
+    
+    <!-- ==========================================
+       BRAND SYMBOL (Infinity loop and star on the left)
+       ========================================== -->
+    <g transform="translate(30, 0)">
+        <!-- Infinity Loop - centered at x=100, y=75 -->
+        <path d="M 100,75 
+                 C 70,105 52,123 31,123 
+                 C 7,123 -11,105 -11,75 
+                 C -11,45 7,27 31,27 
+                 C 52,27 70,45 100,75 
+                 C 130,105 148,123 169,123 
+                 C 193,123 211,105 211,75 
+                 C 211,51 199,33 178,33 
+                 C 166,33 157,40.5 154,51" 
+              class="brand-infinity" />
+              
+        <!-- Small arrow pointer/airplane at loop exit -->
+        <polygon points="152.5,52.5 161.5,48 154.5,58.2" class="brand-arrow" />
+        
+        <!-- Shooting Star -->
+        <path d="M 169,22.5 
+                 L 170.05,25.05 
+                 L 172.75,25.2 
+                 L 170.65,26.85 
+                 L 171.4,29.4 
+                 L 169,27.9 
+                 L 166.6,29.4 
+                 L 167.35,26.85 
+                 L 165.25,25.2 
+                 L 167.95,25.05 Z" 
+              class="brand-star" />
+    </g>
+    
+    <!-- ==========================================
+       BRAND TEXT (Nova Education - placed on the right)
+       ========================================== -->
+    <text x="260" y="80" class="logo-title">
+        <tspan class="brand-green">Nova</tspan>
+        <tspan class="brand-dark"> Education</tspan>
+    </text>
+    
+    <!-- ==========================================
+       SUBTITLE / TAGLINE (Where Futures Begin)
+       ========================================= -->
+    <text x="263" y="112" class="logo-tagline">WHERE FUTURES BEGIN</text>
+</svg>

@@ -1,0 +1,35 @@
+const mongoose = require('mongoose');
+
+const courseSchema = new mongoose.Schema({
+  title: { type: String, required: true },
+  description: { type: String, required: true },
+  price: { type: Number, required: true, default: 0 },
+  discountPercent: { type: Number, default: 0, min: 0, max: 100 },
+  duration: { type: String, default: '15 Mins' },
+  lecturesCount: { type: Number, default: 0 },
+  syllabus: [{ type: String }],
+  features: [{ type: String }],
+  image: { type: String, default: '' },
+  isActive: { type: Boolean, default: true },
+  // Course Segment Category
+  segment: {
+    type: String,
+    enum: ['Academics', 'Private University Admission', 'Language Training'],
+    default: 'Academics'
+  },
+
+  // Evaluation Test Module Fields
+  isTestModule: { type: Boolean, default: false },
+  timeLimitMinutes: { type: Number, default: 15 },
+  passThresholdPercent: { type: Number, default: 50 },
+  testQuestions: [{
+    question: { type: String },
+    options: [{ type: String }],
+    correctIndex: { type: Number, default: 0 },
+    explanation: { type: String }
+  }],
+
+  createdAt: { type: Date, default: Date.now }
+});
+
+module.exports = mongoose.model('Course', courseSchema);

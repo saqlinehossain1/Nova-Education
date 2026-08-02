@@ -1,0 +1,172 @@
+import React, { createContext, useState, useEffect } from 'react';
+
+export const AuthContext = createContext();
+
+const API_URL = 'http://localhost:5000/api';
+const MAX_SESSION_AGE_MS = 24 * 60 * 60 * 1000; // 24 Hours Session Limit
+
+export const AuthProvider = ({ children }) => {
+  const [user, setUser] = useState(null);
+  const [token, setToken] = useState(() => {
+    const loginTime = localStorage.getItem('login_time');
+    if (loginTime && (Date.now() - Number(loginTime) > MAX_SESSION_AGE_MS)) {
+      sessionStorage.removeItem('token');
+      localStorage.removeItem('token');
+      localStorage.removeItem('login_time');
+      return null;
+    }
+    return sessionStorage.getItem('token') || localStorage.getItem('token');
+  });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  const logout = () => {
+    sessionStorage.removeItem('token');
+    localStorage.removeItem('token');
+    localStorage.removeItem('login_time');
+    setToken(null);
+    setUser(null);
+  };
+
+  useEffect(() => {
+    const fetchUser = async () => {
+      if (!token) {
+        setLoading(false);
+        return;
+      }
+
+      // Check client-side session age limit
+      const loginTime = localStorage.getItem('login_time');
+      if (loginTime && (Date.now() - Number(loginTime) > MAX_SESSION_AGE_MS)) {
+        logout();
+        setLoading(false);
+        return;
+      }
+
+      try {
+        const response = await fetch(`${API_URL}/auth/me`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        if (response.ok) {
+          const data = await response.json();
+          setUser(data);
+        } else {
+          // Token expired (401) or invalid
+          logout();
+        }
+      } catch (err) {
+        console.error('Error fetching current user:', err);
+        setError('Connection to server failed.');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchUser();
+  }, [token]);
+
+  const login = async (email, password) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await fetch(`${API_URL}/auth/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ email, password }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || 'Login failed');
+      }
+
+      const now = Date.now().toString();
+      sessionStorage.setItem('token', data.token);
+      localStorage.setItem('token', data.token);
+      localStorage.setItem('login_time', now);
+      setToken(data.token);
+      setUser(data);
+      return data;
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const register = async (userData) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await fetch(`${API_URL}/auth/register`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(userData),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || 'Registration failed');
+      }
+
+      const now = Date.now().toString();
+      sessionStorage.setItem('token', data.token);
+      localStorage.setItem('token', data.token);
+      localStorage.setItem('login_time', now);
+      setToken(data.token);
+      setUser(data);
+      return data;
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const refreshUser = async () => {
+    if (!token) return;
+    try {
+      const response = await fetch(`${API_URL}/auth/me`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      if (response.ok) {
+        const data = await response.json();
+        setUser(data);
+      } else {
+        logout();
+      }
+    } catch (err) {
+      console.error('Error refreshing user details:', err);
+    }
+  };
+
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        token,
+        loading,
+        error,
+        login,
+        register,
+        logout,
+        refreshUser
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+};

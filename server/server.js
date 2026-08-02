@@ -1,0 +1,56 @@
+const express = require('express');
+const cors = require('cors');
+const dotenv = require('dotenv');
+const connectDB = require('./config/db');
+
+// Load environment variables from .env
+dotenv.config();
+
+// Connect to MongoDB
+connectDB();
+
+const app = express();
+
+const path = require('path');
+
+// Middlewares
+app.use(cors());
+app.use(express.json());
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
+// Routes
+app.use('/api/auth', require('./routes/authRoutes'));
+app.use('/api/courses', require('./routes/courseRoutes'));
+app.use('/api/enroll', require('./routes/paymentRoutes'));
+app.use('/api/forum', require('./routes/forumRoutes'));
+app.use('/api/admin', require('./routes/adminRoutes'));
+app.use('/api/upload', require('./routes/uploadRoutes'));
+app.use('/api/student', require('./routes/studentRoutes'));
+app.use('/api/teacher', require('./routes/teacherRoutes'));
+app.use('/api/parent', require('./routes/parentRoutes'));
+app.use('/api/batches', require('./routes/batchRoutes'));
+app.use('/api/attendance', require('./routes/attendanceRoutes'));
+app.use('/api/announcements', require('./routes/announcementRoutes'));
+app.use('/api/materials', require('./routes/materialRoutes'));
+app.use('/api/payouts', require('./routes/payoutRoutes'));
+
+// Root path handler
+app.get('/', (req, res) => {
+  res.json({ message: 'Nova Education API is running...' });
+});
+
+// Global error handler middleware
+app.use((err, req, res, next) => {
+  const statusCode = res.statusCode === 200 ? 500 : res.statusCode;
+  res.status(statusCode);
+  res.json({
+    message: err.message,
+    stack: process.env.NODE_ENV === 'production' ? null : err.stack,
+  });
+});
+
+const PORT = process.env.PORT || 5000;
+
+app.listen(PORT, () => {
+  console.log(`Server running in development mode on port ${PORT}`);
+});
