@@ -7,6 +7,7 @@ import { ChevronDown, Menu, X, User as UserIcon, LogOut } from 'lucide-react';
 const Navbar = () => {
   const { user, logout } = useContext(AuthContext);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [forumOpen, setForumOpen] = useState(false);
   const navigate = useNavigate();
 
   // Always force dark mode
@@ -21,6 +22,7 @@ const Navbar = () => {
       document.body.style.overflow = 'hidden';
     } else {
       document.body.style.overflow = '';
+      setForumOpen(false);
     }
   }, [mobileOpen]);
 
@@ -28,17 +30,29 @@ const Navbar = () => {
     logout();
     navigate('/');
     setMobileOpen(false);
+    setForumOpen(false);
   };
 
   const toggleMobile = () => {
     setMobileOpen(!mobileOpen);
   };
 
+  const toggleForum = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setForumOpen((prev) => !prev);
+  };
+
+  const closeMenu = () => {
+    setMobileOpen(false);
+    setForumOpen(false);
+  };
+
   return (
     <header className="header sticky">
       <div className="navbar">
         {/* Brand Logo */}
-        <Link to="/" className="logo-container" onClick={() => setMobileOpen(false)}>
+        <Link to="/" className="logo-container" onClick={closeMenu}>
           <TransparentLogo
             src="/assets/images/logo_dark.png"
             theme="dark"
@@ -52,7 +66,7 @@ const Navbar = () => {
         {mobileOpen && (
           <div
             className="nav-backdrop-overlay"
-            onClick={() => setMobileOpen(false)}
+            onClick={closeMenu}
             style={{
               position: 'fixed',
               top: 0,
@@ -73,7 +87,7 @@ const Navbar = () => {
             <NavLink
               to="/"
               className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
-              onClick={() => setMobileOpen(false)}
+              onClick={closeMenu}
               end
             >
               Home
@@ -82,7 +96,7 @@ const Navbar = () => {
             <NavLink
               to="/courses"
               className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
-              onClick={() => setMobileOpen(false)}
+              onClick={closeMenu}
             >
               Courses
             </NavLink>
@@ -90,7 +104,7 @@ const Navbar = () => {
             <NavLink
               to="/free-modules"
               className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
-              onClick={() => setMobileOpen(false)}
+              onClick={closeMenu}
               style={{ display: 'inline-flex', alignItems: 'center' }}
             >
               <span className="highlight-free">Free</span> Module
@@ -99,21 +113,32 @@ const Navbar = () => {
             <NavLink
               to="/parent"
               className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
-              onClick={() => setMobileOpen(false)}
+              onClick={closeMenu}
             >
               Parent Portal
             </NavLink>
 
             {/* Forum Dropdown */}
-            <div className="nav-dropdown">
-              <span className="nav-link dropdown-toggle">
-                Forum <ChevronDown size={14} />
-              </span>
-              <div className="dropdown-menu-list">
+            <div className={`nav-dropdown ${forumOpen ? 'expanded' : ''}`}>
+              <div
+                className="nav-link dropdown-toggle"
+                onClick={toggleForum}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    toggleForum(e);
+                  }
+                }}
+              >
+                <span>Forum</span>
+                <ChevronDown size={14} className={`dropdown-chevron ${forumOpen ? 'open' : ''}`} />
+              </div>
+              <div className={`dropdown-menu-list ${forumOpen ? 'show' : ''}`}>
                 <Link
                   to="/student-forum"
                   className="dropdown-item"
-                  onClick={() => setMobileOpen(false)}
+                  onClick={closeMenu}
                 >
                   Student Forum
                 </Link>
@@ -121,7 +146,7 @@ const Navbar = () => {
                   <Link
                     to="/teacher-forum"
                     className="dropdown-item"
-                    onClick={() => setMobileOpen(false)}
+                    onClick={closeMenu}
                   >
                     Teacher Forum
                   </Link>
@@ -137,7 +162,7 @@ const Navbar = () => {
                 <Link
                   to="/dashboard"
                   className="nav-user-pill"
-                  onClick={() => setMobileOpen(false)}
+                  onClick={closeMenu}
                   title="Go to your dashboard"
                 >
                   <UserIcon size={15} style={{ color: 'var(--secondary-color)' }} />
@@ -152,7 +177,7 @@ const Navbar = () => {
               </div>
             ) : (
               <div className="auth-controls">
-                <Link to="/login" className="btn-login" onClick={() => setMobileOpen(false)}>
+                <Link to="/login" className="btn-login" onClick={closeMenu}>
                   Sign In
                 </Link>
               </div>

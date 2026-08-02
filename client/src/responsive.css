@@ -154,13 +154,15 @@
         flex-direction: column !important;
         align-items: flex-start !important;
         justify-content: flex-start !important;
-        padding: 95px 28px 40px !important;
-        gap: 24px !important;
-        transition: right 0.4s cubic-bezier(0.16, 1, 0.3, 1) !important;
+        padding: 68px 20px 30px !important;
+        gap: 10px !important;
+        transition: right 0.35s cubic-bezier(0.16, 1, 0.3, 1) !important;
         z-index: 999 !important;
         overflow-y: auto !important;
+        -webkit-overflow-scrolling: touch !important;
         border-left: 1px solid var(--border-color) !important;
         margin-left: 0 !important;
+        box-sizing: border-box !important;
     }
 
     .nav-menu.open {
@@ -171,38 +173,95 @@
         flex-direction: column !important;
         align-items: flex-start !important;
         width: 100% !important;
-        gap: 12px !important;
+        gap: 8px !important;
+        margin: 0 !important;
     }
 
     .nav-link {
-        font-size: 1.05rem !important;
+        font-size: 1rem !important;
         width: 100% !important;
-        padding: 10px 0 !important;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.04) !important;
+        padding: 10px 12px !important;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.05) !important;
+        border-radius: var(--radius-md) !important;
+        box-sizing: border-box !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+    }
+
+    .nav-link::after {
+        display: none !important;
+    }
+
+    .nav-link.active {
+        background: rgba(34, 197, 94, 0.08) !important;
+        border-color: rgba(34, 197, 94, 0.25) !important;
     }
 
     .nav-dropdown {
         width: 100% !important;
+        padding: 0 !important;
+    }
+
+    .dropdown-toggle {
+        width: 100% !important;
+        cursor: pointer !important;
+        user-select: none !important;
+    }
+
+    .dropdown-chevron {
+        transition: transform 0.25s ease !important;
+    }
+
+    .dropdown-chevron.open,
+    .nav-dropdown.expanded .dropdown-chevron {
+        transform: rotate(180deg) !important;
     }
 
     .dropdown-menu-list {
         position: static !important;
         transform: none !important;
         box-shadow: none !important;
-        border: 1px solid var(--border-color) !important;
-        background: rgba(255, 255, 255, 0.03) !important;
-        margin-top: 8px !important;
+        border: 1px solid rgba(34, 197, 94, 0.25) !important;
+        background: rgba(15, 23, 42, 0.6) !important;
+        border-radius: var(--radius-md) !important;
+        margin-top: 6px !important;
         width: 100% !important;
+        display: none !important;
+        flex-direction: column !important;
+        padding: 4px !important;
+        box-sizing: border-box !important;
+    }
+
+    .dropdown-menu-list.show,
+    .nav-dropdown.expanded .dropdown-menu-list {
+        display: flex !important;
+    }
+
+    .dropdown-item {
+        padding: 10px 14px !important;
+        font-size: 0.92rem !important;
+        border-radius: 6px !important;
+        color: var(--text-muted) !important;
         display: block !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+    }
+
+    .dropdown-item:hover,
+    .dropdown-item:active {
+        color: var(--text-main) !important;
+        background: rgba(34, 197, 94, 0.12) !important;
     }
 
     .nav-actions-wrapper {
         flex-direction: column !important;
         align-items: flex-start !important;
         width: 100% !important;
-        gap: 16px !important;
-        border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
-        padding-top: 20px !important;
+        gap: 10px !important;
+        border-top: none !important;
+        padding-top: 0 !important;
+        margin-top: 0 !important;
     }
 
     .theme-toggle-btn {
@@ -232,6 +291,8 @@
     .btn-register {
         width: 100% !important;
         justify-content: center !important;
+        padding: 11px 16px !important;
+        box-sizing: border-box !important;
     }
 
     .hero {
