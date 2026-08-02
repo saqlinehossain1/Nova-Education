@@ -369,9 +369,9 @@ const TakeTest = () => {
           <div>
             {/* Top Bar with Timer & Candidate Info */}
             <div className="glass-panel test-top-bar" style={{
-              padding: '20px 28px',
+              padding: '16px 20px',
               borderRadius: 'var(--radius-xl)',
-              marginBottom: '32px',
+              marginBottom: '24px',
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
@@ -421,8 +421,8 @@ const TakeTest = () => {
             <div className="test-body-wrapper" style={{ display: 'grid', gridTemplateColumns: '1fr 300px', gap: '32px' }}>
               
               {/* Question Card */}
-              <div className="glass-panel" style={{ padding: '36px', borderRadius: 'var(--radius-xl)' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+              <div className="glass-panel take-test-question-card" style={{ padding: '24px', borderRadius: 'var(--radius-xl)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '10px' }}>
                   <span style={{
                     fontSize: '0.8rem',
                     background: 'rgba(34, 197, 94, 0.1)',
@@ -430,12 +430,14 @@ const TakeTest = () => {
                     padding: '4px 12px',
                     borderRadius: 'var(--radius-full)',
                     fontWeight: 700,
-                    border: '1px solid var(--border-color)'
+                    border: '1px solid var(--border-color)',
+                    maxWidth: '100%',
+                    wordBreak: 'break-word'
                   }}>
                     {currentQ.section}
                   </span>
 
-                  <span style={{ fontSize: '0.88rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                  <span style={{ fontSize: '0.88rem', color: 'var(--text-muted)', fontWeight: 600, whiteSpace: 'nowrap' }}>
                     Question {currentQuestionIndex + 1} of {activeQuestions.length}
                   </span>
                 </div>
@@ -454,18 +456,20 @@ const TakeTest = () => {
                         onClick={() => handleSelectOption(currentQ.id, optIdx)}
                         style={{
                           textAlign: 'left',
-                          padding: '16px 20px',
+                          padding: '14px 16px',
                           borderRadius: 'var(--radius-lg)',
                           border: isSelected ? '2px solid var(--secondary-color)' : '1px solid var(--border-color)',
                           background: isSelected ? 'rgba(34, 197, 94, 0.12)' : 'rgba(13, 20, 38, 0.6)',
                           color: isSelected ? 'var(--text-main)' : 'var(--text-muted)',
                           fontWeight: isSelected ? 700 : 400,
-                          fontSize: '0.98rem',
+                          fontSize: '0.92rem',
                           cursor: 'pointer',
                           transition: 'all var(--transition-fast)',
                           display: 'flex',
                           alignItems: 'center',
-                          justify: 'space-between'
+                          justifyContent: 'space-between',
+                          gap: '10px',
+                          wordBreak: 'break-word'
                         }}
                       >
                         <span>{option}</span>
@@ -476,7 +480,7 @@ const TakeTest = () => {
                 </div>
 
                 {/* Navigation Next / Prev */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--border-color)', paddingTop: '24px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', borderTop: '1px solid var(--border-color)', paddingTop: '20px' }}>
                   <button
                     disabled={currentQuestionIndex === 0}
                     onClick={() => setCurrentQuestionIndex(prev => prev - 1)}
