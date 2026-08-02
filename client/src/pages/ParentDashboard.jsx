@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Search, GraduationCap, ShieldAlert, CheckSquare, BarChart3, Calendar, Award, User, BookOpen } from 'lucide-react';
+import { API_BASE_URL } from '../apiConfig';
 
 const ParentDashboard = () => {
   const [rollNumber, setRollNumber] = useState('');
@@ -19,7 +20,7 @@ const ParentDashboard = () => {
     setStudentData(null);
 
     try {
-      const res = await fetch(`http://localhost:5000/api/parent/student/${encodeURIComponent(rollNumber.trim())}`);
+      const res = await fetch(`${API_BASE_URL}/parent/student/${encodeURIComponent(rollNumber.trim())}`);
       const data = await res.json();
 
       if (res.ok) {

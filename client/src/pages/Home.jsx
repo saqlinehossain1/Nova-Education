@@ -2,6 +2,7 @@ import React, { useState, useEffect, useContext } from 'react';
 import { Link } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import CheckoutModal from '../components/CheckoutModal';
+import { API_BASE_URL, getImageUrl } from '../apiConfig';
 import { Zap, Clock, Layers, GraduationCap, BookOpen, MessageSquare, Globe, Mic, UserCheck, ChevronDown, ChevronUp, Lock, CheckCircle2, ArrowRight } from 'lucide-react';
 
 const FAQItem = ({ question, answer }) => {
@@ -47,7 +48,7 @@ const Home = () => {
   useEffect(() => {
     const fetchCourses = async () => {
       try {
-        const response = await fetch('http://localhost:5000/api/courses');
+        const response = await fetch(`${API_BASE_URL}/courses`);
         if (response.ok) {
           const data = await response.json();
           setCourses(data);
@@ -60,14 +61,6 @@ const Home = () => {
     };
     fetchCourses();
   }, []);
-
-  const getImageUrl = (url) => {
-    if (!url) return '';
-    if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
-      return url;
-    }
-    return `http://localhost:5000${url.startsWith('/') ? '' : '/'}${url}`;
-  };
 
   const handleEnrollClick = (course) => {
     setSelectedCourse(course);

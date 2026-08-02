@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useContext } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
+import { API_BASE_URL } from '../apiConfig';
 import { 
   Zap, 
   CheckCircle2, 
@@ -50,7 +51,7 @@ const FreeModules = () => {
   useEffect(() => {
     const fetchCourses = async () => {
       try {
-        const response = await fetch('http://localhost:5000/api/courses');
+        const response = await fetch(`${API_BASE_URL}/courses`);
         if (response.ok) {
           const data = await response.json();
           const free = data.filter(c => c.price === 0);

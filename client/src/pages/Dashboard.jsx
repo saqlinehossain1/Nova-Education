@@ -1,3 +1,4 @@
+import { API_BASE_URL, SERVER_BASE_URL, getImageUrl as resolveImageUrl } from '../apiConfig';
 import React, { useState, useEffect, useContext, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
@@ -393,7 +394,7 @@ const Dashboard = () => {
 
     setLiveLinkMsg('Launching Live Class Session...');
     try {
-      const res = await fetch(`http://localhost:5000/api/batches/${editingLiveLinkBatch._id}/start-class`, {
+      const res = await fetch(`${API_BASE_URL}/batches/${editingLiveLinkBatch._id}/start-class`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -444,7 +445,7 @@ const Dashboard = () => {
 
     setLiveAttendanceSaveMsg('Saving live attendance...');
     try {
-      const res = await fetch('http://localhost:5000/api/attendance', {
+      const res = await fetch(`${API_BASE_URL}/attendance`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -485,7 +486,7 @@ const Dashboard = () => {
             };
           });
 
-          const res = await fetch(`http://localhost:5000/api/batches/${batch._id}/end-class`, {
+          const res = await fetch(`${API_BASE_URL}/batches/${batch._id}/end-class`, {
             method: 'PUT',
             headers: {
               'Content-Type': 'application/json',
@@ -517,7 +518,7 @@ const Dashboard = () => {
     setReportLoading(true);
     setIsReportModalOpen(true);
     try {
-      const res = await fetch(`http://localhost:5000/api/batches/${batchId}/report`, {
+      const res = await fetch(`${API_BASE_URL}/batches/${batchId}/report`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -576,11 +577,7 @@ const Dashboard = () => {
 
   // Image URL Helper (resolves relative backend uploads)
   const getImageUrl = (url) => {
-    if (!url) return '';
-    if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
-      return url;
-    }
-    return `http://localhost:5000${url.startsWith('/') ? '' : '/'}${url}`;
+    return resolveImageUrl(url);
   };
 
   // Date formatting safety helper
@@ -687,7 +684,7 @@ const Dashboard = () => {
   // Data Fetching
   const fetchStats = async () => {
     try {
-      const res = await fetch('http://localhost:5000/api/admin/stats', {
+      const res = await fetch(`${API_BASE_URL}/admin/stats`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -699,7 +696,7 @@ const Dashboard = () => {
 
   const fetchUsers = async () => {
     try {
-      const res = await fetch('http://localhost:5000/api/admin/users', {
+      const res = await fetch(`${API_BASE_URL}/admin/users`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -711,7 +708,7 @@ const Dashboard = () => {
 
   const fetchEnrollments = async () => {
     try {
-      const res = await fetch('http://localhost:5000/api/enroll/all', {
+      const res = await fetch(`${API_BASE_URL}/enroll/all`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -723,7 +720,7 @@ const Dashboard = () => {
 
   const fetchCourses = async () => {
     try {
-      const res = await fetch('http://localhost:5000/api/courses?all=true');
+      const res = await fetch(`${API_BASE_URL}/courses?all=true`);
       if (res.ok) {
         const data = await res.json();
         setCoursesList(data);
@@ -733,7 +730,7 @@ const Dashboard = () => {
 
   const fetchPendingUsers = async () => {
     try {
-      const res = await fetch('http://localhost:5000/api/admin/pending-approvals', {
+      const res = await fetch(`${API_BASE_URL}/admin/pending-approvals`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -745,7 +742,7 @@ const Dashboard = () => {
 
   const fetchBatches = async () => {
     try {
-      const res = await fetch('http://localhost:5000/api/batches', {
+      const res = await fetch(`${API_BASE_URL}/batches`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -764,7 +761,7 @@ const Dashboard = () => {
 
   const fetchAnnouncements = async () => {
     try {
-      const res = await fetch('http://localhost:5000/api/announcements', {
+      const res = await fetch(`${API_BASE_URL}/announcements`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -776,7 +773,7 @@ const Dashboard = () => {
 
   const fetchMaterials = async () => {
     try {
-      const res = await fetch('http://localhost:5000/api/materials', {
+      const res = await fetch(`${API_BASE_URL}/materials`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -788,7 +785,7 @@ const Dashboard = () => {
 
   const fetchMyAttendance = async () => {
     try {
-      const res = await fetch('http://localhost:5000/api/attendance/my-attendance', {
+      const res = await fetch(`${API_BASE_URL}/attendance/my-attendance`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -800,7 +797,7 @@ const Dashboard = () => {
 
   const fetchPayouts = async () => {
     try {
-      const url = user?.role === 'admin' ? 'http://localhost:5000/api/payouts/admin' : 'http://localhost:5000/api/payouts/my-payouts';
+      const url = user?.role === 'admin' ? `${API_BASE_URL}/payouts/admin` : `${API_BASE_URL}/payouts/my-payouts`;
       const res = await fetch(url, {
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -813,7 +810,7 @@ const Dashboard = () => {
 
   const fetchAllAttendanceReports = async () => {
     try {
-      const res = await fetch('http://localhost:5000/api/attendance/all', {
+      const res = await fetch(`${API_BASE_URL}/attendance/all`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -826,7 +823,7 @@ const Dashboard = () => {
   const fetchSessionLogs = async () => {
     try {
       setSessionLogsLoading(true);
-      const res = await fetch('http://localhost:5000/api/batches/session-logs', {
+      const res = await fetch(`${API_BASE_URL}/batches/session-logs`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -864,7 +861,7 @@ const Dashboard = () => {
   const fetchBatchLogs = async (batchId) => {
     if (!batchId) return;
     try {
-      const res = await fetch(`http://localhost:5000/api/attendance/batch/${batchId}`, {
+      const res = await fetch(`${API_BASE_URL}/attendance/batch/${batchId}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -976,7 +973,7 @@ const Dashboard = () => {
     formData.append('image', file);
 
     try {
-      const res = await fetch('http://localhost:5000/api/upload', {
+      const res = await fetch(`${API_BASE_URL}/upload`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
         body: formData,
@@ -1010,7 +1007,7 @@ const Dashboard = () => {
 
         try {
           // 1. Delete image file from server / Cloudinary
-          await fetch('http://localhost:5000/api/upload', {
+          await fetch(`${API_BASE_URL}/upload`, {
             method: 'DELETE',
             headers: {
               'Content-Type': 'application/json',
@@ -1020,7 +1017,7 @@ const Dashboard = () => {
           });
 
           // 2. Update user profile in DB
-          const response = await fetch('http://localhost:5000/api/auth/profile', {
+          const response = await fetch(`${API_BASE_URL}/auth/profile`, {
             method: 'PUT',
             headers: {
               'Content-Type': 'application/json',
@@ -1064,7 +1061,7 @@ const Dashboard = () => {
     formData.append('image', file);
 
     try {
-      const res = await fetch('http://localhost:5000/api/upload', {
+      const res = await fetch(`${API_BASE_URL}/upload`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
         body: formData,
@@ -1096,7 +1093,7 @@ const Dashboard = () => {
     };
 
     try {
-      const url = editingCourseId ? `http://localhost:5000/api/courses/${editingCourseId}` : 'http://localhost:5000/api/courses';
+      const url = editingCourseId ? `${API_BASE_URL}/courses/${editingCourseId}` : `${API_BASE_URL}/courses`;
       const method = editingCourseId ? 'PUT' : 'POST';
 
       const res = await fetch(url, {
@@ -1147,7 +1144,7 @@ const Dashboard = () => {
     };
 
     try {
-      const url = editingTestId ? `http://localhost:5000/api/courses/${editingTestId}` : 'http://localhost:5000/api/courses';
+      const url = editingTestId ? `${API_BASE_URL}/courses/${editingTestId}` : `${API_BASE_URL}/courses`;
       const method = editingTestId ? 'PUT' : 'POST';
 
       const res = await fetch(url, {
@@ -1186,7 +1183,7 @@ const Dashboard = () => {
       'Are you sure you want to delete this course program or test module? This action cannot be undone.',
       async () => {
         try {
-          const res = await fetch(`http://localhost:5000/api/courses/${courseId}`, {
+          const res = await fetch(`${API_BASE_URL}/courses/${courseId}`, {
             method: 'DELETE',
             headers: { Authorization: `Bearer ${token}` }
           });
@@ -1214,7 +1211,7 @@ const Dashboard = () => {
     }
 
     try {
-      const response = await fetch('http://localhost:5000/api/auth/profile', {
+      const response = await fetch(`${API_BASE_URL}/auth/profile`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -1281,7 +1278,7 @@ const Dashboard = () => {
 
     setUserModalMsg('Saving changes...');
     try {
-      const res = await fetch(`http://localhost:5000/api/admin/users/${selectedUserForEdit._id}`, {
+      const res = await fetch(`${API_BASE_URL}/admin/users/${selectedUserForEdit._id}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -1307,7 +1304,7 @@ const Dashboard = () => {
 
   const handleToggleUserStatus = async (userId) => {
     try {
-      const res = await fetch(`http://localhost:5000/api/admin/users/${userId}/toggle-status`, {
+      const res = await fetch(`${API_BASE_URL}/admin/users/${userId}/toggle-status`, {
         method: 'PUT',
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -1326,7 +1323,7 @@ const Dashboard = () => {
       'Are you sure you want to permanently delete this account? This action cannot be undone.',
       async () => {
         try {
-          const res = await fetch(`http://localhost:5000/api/admin/users/${userId}`, {
+          const res = await fetch(`${API_BASE_URL}/admin/users/${userId}`, {
             method: 'DELETE',
             headers: { Authorization: `Bearer ${token}` }
           });
@@ -1350,7 +1347,7 @@ const Dashboard = () => {
     }
     setCreateTeacherMsg('Creating instructor account...');
     try {
-      const res = await fetch('http://localhost:5000/api/admin/create-teacher', {
+      const res = await fetch(`${API_BASE_URL}/admin/create-teacher`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -1382,7 +1379,7 @@ const Dashboard = () => {
     }
     setCreateAdminMsg('Creating admin account...');
     try {
-      const res = await fetch('http://localhost:5000/api/admin/create-admin', {
+      const res = await fetch(`${API_BASE_URL}/admin/create-admin`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -1417,7 +1414,7 @@ const Dashboard = () => {
     }
     setCreateStudentMsg('Creating student account...');
     try {
-      const res = await fetch('http://localhost:5000/api/admin/create-student', {
+      const res = await fetch(`${API_BASE_URL}/admin/create-student`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -1676,8 +1673,8 @@ const Dashboard = () => {
 
     try {
       const url = editingBatchId 
-        ? `http://localhost:5000/api/batches/${editingBatchId}` 
-        : 'http://localhost:5000/api/batches';
+        ? `${API_BASE_URL}/batches/${editingBatchId}` 
+        : `${API_BASE_URL}/batches`;
       const method = editingBatchId ? 'PUT' : 'POST';
 
       const res = await fetch(url, {
@@ -1708,7 +1705,7 @@ const Dashboard = () => {
       'Are you sure you want to delete this batch cohort? This action cannot be undone.',
       async () => {
         try {
-          const res = await fetch(`http://localhost:5000/api/batches/${batchId}`, {
+          const res = await fetch(`${API_BASE_URL}/batches/${batchId}`, {
             method: 'DELETE',
             headers: { Authorization: `Bearer ${token}` }
           });
@@ -1800,7 +1797,7 @@ const Dashboard = () => {
     setAttendanceMsg(isEditing ? 'Updating lecture attendance record...' : 'Submitting new lecture attendance...');
 
     try {
-      const res = await fetch('http://localhost:5000/api/attendance', {
+      const res = await fetch(`${API_BASE_URL}/attendance`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -1840,7 +1837,7 @@ const Dashboard = () => {
         ? { ...announcementForm, targetRole: 'student' }
         : announcementForm;
 
-      const res = await fetch('http://localhost:5000/api/announcements', {
+      const res = await fetch(`${API_BASE_URL}/announcements`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -1873,7 +1870,7 @@ const Dashboard = () => {
 
     setMaterialMsg('Publishing lecture resources...');
     try {
-      const res = await fetch('http://localhost:5000/api/materials', {
+      const res = await fetch(`${API_BASE_URL}/materials`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -1908,7 +1905,7 @@ const Dashboard = () => {
   const handleDeleteMaterial = async (materialId) => {
     if (!window.confirm('Are you sure you want to delete this study resource?')) return;
     try {
-      const res = await fetch(`http://localhost:5000/api/materials/${materialId}`, {
+      const res = await fetch(`${API_BASE_URL}/materials/${materialId}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -1928,7 +1925,7 @@ const Dashboard = () => {
     if (!editingMaterial) return;
     setEditMaterialMsg('Updating resource link...');
     try {
-      const res = await fetch(`http://localhost:5000/api/materials/${editingMaterial._id}`, {
+      const res = await fetch(`${API_BASE_URL}/materials/${editingMaterial._id}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -1951,7 +1948,7 @@ const Dashboard = () => {
     e.preventDefault();
     setPayoutMsg('Processing payout entry...');
     try {
-      const res = await fetch('http://localhost:5000/api/payouts', {
+      const res = await fetch(`${API_BASE_URL}/payouts`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -1971,7 +1968,7 @@ const Dashboard = () => {
 
   const handleMarkPayoutPaid = async (payoutId) => {
     try {
-      const res = await fetch(`http://localhost:5000/api/payouts/${payoutId}/pay`, {
+      const res = await fetch(`${API_BASE_URL}/payouts/${payoutId}/pay`, {
         method: 'PUT',
         headers: { Authorization: `Bearer ${token}` }
       });

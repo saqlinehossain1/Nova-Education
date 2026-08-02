@@ -2,6 +2,7 @@ import React, { useState, useEffect, useContext } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import CheckoutModal from '../components/CheckoutModal';
+import { API_BASE_URL, getImageUrl } from '../apiConfig';
 import { Clock, Video, FileText, Calendar, CheckCircle2, User, ChevronRight, GraduationCap } from 'lucide-react';
 
 const CourseDetails = () => {
@@ -14,7 +15,7 @@ const CourseDetails = () => {
   useEffect(() => {
     const fetchCourse = async () => {
       try {
-        const response = await fetch(`http://localhost:5000/api/courses/${id}`);
+        const response = await fetch(`${API_BASE_URL}/courses/${id}`);
         if (response.ok) {
           const data = await response.json();
           setCourse(data);
@@ -40,14 +41,6 @@ const CourseDetails = () => {
       </div>
     );
   }
-
-  const getImageUrl = (url) => {
-    if (!url) return '';
-    if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
-      return url;
-    }
-    return `http://localhost:5000${url.startsWith('/') ? '' : '/'}${url}`;
-  };
 
   return (
     <main className="course-details-banner" style={{ paddingTop: '100px', minHeight: '80vh' }}>

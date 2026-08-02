@@ -2,6 +2,7 @@ import React, { useState, useContext, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
+import { API_BASE_URL } from '../apiConfig';
 import { X, CreditCard, Sparkles, Loader2, Key, Smartphone, Lock } from 'lucide-react';
 
 const CheckoutModal = ({ course, onClose }) => {
@@ -38,7 +39,7 @@ const CheckoutModal = ({ course, onClose }) => {
   useEffect(() => {
     const fetchAllCourses = async () => {
       try {
-        const res = await fetch('http://localhost:5000/api/courses');
+        const res = await fetch(`${API_BASE_URL}/courses`);
         if (res.ok) {
           const data = await res.json();
           setCoursesList(data);
@@ -124,7 +125,7 @@ const CheckoutModal = ({ course, onClose }) => {
     const latency = targetCourse.price === 0 ? 500 : 1800; // simulated gateway auth delay
     setTimeout(async () => {
       try {
-        const response = await fetch('http://localhost:5000/api/enroll/checkout', {
+        const response = await fetch(`${API_BASE_URL}/enroll/checkout`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',

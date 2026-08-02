@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useContext } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
+import { API_BASE_URL } from '../apiConfig';
 import { MessageSquare, Heart, Send, Tag, Trash2, Plus, Sparkles, Filter, Lock } from 'lucide-react';
 
 const TeacherForum = () => {
@@ -38,7 +39,7 @@ const TeacherForum = () => {
   const fetchPosts = async () => {
     if (!token) return;
     try {
-      const response = await fetch('http://localhost:5000/api/forum/posts?audience=teacher', {
+      const response = await fetch(`${API_BASE_URL}/forum/posts?audience=teacher`, {
         headers: {
           Authorization: `Bearer ${token}`,
         },
@@ -69,7 +70,7 @@ const TeacherForum = () => {
     formData.append('image', file);
 
     try {
-      const res = await fetch('http://localhost:5000/api/upload', {
+      const res = await fetch(`${API_BASE_URL}/upload`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -100,7 +101,7 @@ const TeacherForum = () => {
     }
 
     try {
-      const response = await fetch('http://localhost:5000/api/forum/posts', {
+      const response = await fetch(`${API_BASE_URL}/forum/posts`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -134,7 +135,7 @@ const TeacherForum = () => {
 
   const handleLike = async (postId) => {
     try {
-      const response = await fetch(`http://localhost:5000/api/forum/posts/${postId}/like`, {
+      const response = await fetch(`${API_BASE_URL}/forum/posts/${postId}/like`, {
         method: 'PUT',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -154,7 +155,7 @@ const TeacherForum = () => {
     if (!content) return;
 
     try {
-      const response = await fetch(`http://localhost:5000/api/forum/posts/${postId}/comment`, {
+      const response = await fetch(`${API_BASE_URL}/forum/posts/${postId}/comment`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -175,7 +176,7 @@ const TeacherForum = () => {
   const handleDelete = async (postId) => {
     if (!window.confirm('Are you sure you want to delete this post?')) return;
     try {
-      const response = await fetch(`http://localhost:5000/api/forum/posts/${postId}`, {
+      const response = await fetch(`${API_BASE_URL}/forum/posts/${postId}`, {
         method: 'DELETE',
         headers: {
           Authorization: `Bearer ${token}`,

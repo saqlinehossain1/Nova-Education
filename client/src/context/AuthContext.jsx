@@ -1,8 +1,9 @@
 import React, { createContext, useState, useEffect } from 'react';
+import { API_BASE_URL } from '../apiConfig';
 
 export const AuthContext = createContext();
 
-const API_URL = 'http://localhost:5000/api';
+const API_URL = API_BASE_URL;
 const MAX_SESSION_AGE_MS = 24 * 60 * 60 * 1000; // 24 Hours Session Limit
 
 export const AuthProvider = ({ children }) => {
