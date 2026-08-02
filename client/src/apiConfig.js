@@ -1,15 +1,25 @@
 // Centralized API configuration
-// VITE_API_URL must be set in Netlify environment variables
+// VITE_API_URL can be set in Netlify environment variables
 // Fallback: hardcoded Render production URL
 
 const RENDER_BACKEND_URL = 'https://nova-education-api.onrender.com';
 
+const ensureProtocol = (url) => {
+  if (!url) return null;
+  const trimmed = url.trim().replace(/\/+$/, '');
+  // Add https:// if no protocol is present
+  if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
+    return `https://${trimmed}`;
+  }
+  return trimmed;
+};
+
 const getBaseUrl = () => {
   // 1. Prefer explicit env var set in Netlify dashboard
-  const envUrl = import.meta.env.VITE_API_URL;
+  const envUrl = ensureProtocol(import.meta.env.VITE_API_URL);
   if (envUrl) {
-    const cleaned = envUrl.trim().replace(/\/+$/, '');
-    return cleaned.endsWith('/api') ? cleaned : `${cleaned}/api`;
+    // Ensure it ends with /api
+    return envUrl.endsWith('/api') ? envUrl : `${envUrl}/api`;
   }
 
   // 2. Local development
