@@ -1,4 +1,4 @@
-// Centralized API Base URL configuration with auto-detection for local & production deployment
+// Centralized API Base URL configuration with auto-detection & URL normalization
 const RENDER_BACKEND_URL = 'https://nova-education-api.onrender.com/api';
 
 const isLocalhost = Boolean(
@@ -9,11 +9,17 @@ const isLocalhost = Boolean(
   )
 );
 
-export const API_BASE_URL = (
+let rawUrl = (
   import.meta.env.VITE_API_URL || 
   (isLocalhost ? 'http://localhost:5000/api' : RENDER_BACKEND_URL)
-).replace(/\/+$/, '');
+).trim().replace(/\/+$/, '');
 
+// Smart normalization: ensure /api path is always included
+if (!rawUrl.endsWith('/api')) {
+  rawUrl = `${rawUrl}/api`;
+}
+
+export const API_BASE_URL = rawUrl;
 export const SERVER_BASE_URL = API_BASE_URL.replace(/\/api\/?$/, '');
 
 export const getImageUrl = (url) => {
