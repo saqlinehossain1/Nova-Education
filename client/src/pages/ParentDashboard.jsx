@@ -57,8 +57,8 @@ const ParentDashboard = () => {
           position: 'relative'
         }}>
           <div className="card-glowing-glow" style={{ opacity: 0.05 }}></div>
-          <form onSubmit={handleSearch} style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
-            <div style={{ flexGrow: 1, position: 'relative', minWidth: '280px' }}>
+          <form onSubmit={handleSearch} style={{ display: 'flex', gap: '12px', alignItems: 'stretch', flexWrap: 'wrap' }}>
+            <div style={{ flexGrow: 1, position: 'relative', minWidth: '200px' }}>
               <input 
                 type="text" 
                 placeholder="Enter Student Roll Number (e.g. NOVA-1000)" 
@@ -198,7 +198,7 @@ const ParentDashboard = () => {
             )}
 
             {/* Bottom details split */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '30px', alignItems: 'start' }}>
+            <div className="parent-bottom-grid" style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '30px', alignItems: 'start' }}>
               
               {/* Study Planner progress */}
               <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-lg)', padding: '24px' }}>

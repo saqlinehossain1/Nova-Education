@@ -55,47 +55,8 @@
 }
 
 
-/* Light Theme Variables Overrides */
-:root[data-theme="light"] {
-    --bg-main: #F8FAFC;            /* Slate 50 background */
-    --bg-section: #FFFFFF;         /* White Section Base */
-    --bg-card: rgba(255, 255, 255, 0.85); /* Frosted White Card */
-    --border-color: rgba(34, 197, 94, 0.2); /* Subtle Neon Green boundary */
-    --border-hover: rgba(34, 197, 94, 0.45);
-    
-    --text-main: #0F172A;          /* Slate 900 */
-    --text-muted: #475569;         /* Slate 600 */
-    --text-light: #64748B;         /* Slate 500 */
-    
-    --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.05);
-    --shadow-md: 0 8px 16px rgba(15, 23, 42, 0.08);
-    --shadow-lg: 0 16px 32px rgba(15, 23, 42, 0.1);
-    --shadow-glow-emerald: 0 0 15px rgba(34, 197, 94, 0.12);
-    --shadow-glow-amber: 0 0 15px rgba(245, 158, 11, 0.12);
-}
-
-:root[data-theme="light"] .header.sticky {
-    background: rgba(255, 255, 255, 0.85) !important;
-}
-
-:root[data-theme="light"] input,
-:root[data-theme="light"] select,
-:root[data-theme="light"] textarea {
-    background-color: rgba(15, 23, 42, 0.04) !important;
-    border-color: rgba(15, 23, 42, 0.1) !important;
-    color: var(--text-main) !important;
-}
-
 .price-box {
     background-color: rgba(255, 255, 255, 0.03);
-}
-
-:root[data-theme="light"] .btn-secondary {
-    background-color: rgba(15, 23, 42, 0.05) !important;
-}
-
-:root[data-theme="light"] .price-box {
-    background-color: rgba(15, 23, 42, 0.04) !important;
 }
 
 /* ==========================================
@@ -594,17 +555,28 @@ section {
 }
 
 .btn-login {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     font-size: 0.88rem;
-    font-weight: 600;
-    color: var(--text-main);
-    padding: 8px 16px;
+    font-weight: 700;
+    color: #070A13;
+    background: linear-gradient(135deg, #22C55E 0%, #16A34A 100%);
+    padding: 9px 22px;
     border-radius: var(--radius-full);
     text-decoration: none;
+    border: none;
+    box-shadow: 0 0 18px rgba(34, 197, 94, 0.35), 0 4px 12px rgba(34, 197, 94, 0.25);
     transition: all var(--transition-fast);
+    white-space: nowrap;
+    letter-spacing: 0.2px;
 }
 
 .btn-login:hover {
-    color: var(--secondary-color);
+    transform: translateY(-1px) scale(1.03);
+    box-shadow: 0 0 28px rgba(34, 197, 94, 0.55), 0 6px 20px rgba(34, 197, 94, 0.35);
+    background: linear-gradient(135deg, #4ADE80 0%, #22C55E 100%);
+    color: #070A13;
 }
 
 .btn-register {

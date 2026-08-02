@@ -2118,19 +2118,9 @@ const Dashboard = () => {
          ========================================== */}
       <main className="dashboard-workspace-main">
 
-        {/* Top Search & User Profile Bar */}
-        <div className="dashboard-top-searchbar">
-          <div className="search-input-wrapper">
-            <Search size={16} className="search-icon" />
-            <input 
-              type="text" 
-              placeholder="Search portal records..." 
-              value={globalSearchTerm}
-              onChange={e => setGlobalSearchTerm(e.target.value)}
-            />
-          </div>
-
-          <div className="topbar-right-controls">
+        {/* Top User Profile & Notifications Bar */}
+        <div className="dashboard-top-searchbar" style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}>
+          <div className="topbar-right-controls" style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
             <button 
               className="theme-toggle-btn" 
               title="Notifications & Announcements"
@@ -2178,9 +2168,24 @@ const Dashboard = () => {
                 </span>
               )}
             </button>
-            <div className="topbar-profile-box" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              {renderUserAvatar(user, 34)}
-              <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>{user.name}</span>
+            <div 
+              className="topbar-profile-box" 
+              onClick={() => setActiveTab('profile')}
+              title="Click to view Account Profile"
+              style={{ 
+                display: 'flex', 
+                alignItems: 'center', 
+                gap: '10px',
+                cursor: 'pointer',
+                padding: '4px 12px 4px 4px',
+                borderRadius: 'var(--radius-full)',
+                background: 'rgba(255, 255, 255, 0.04)',
+                border: '1px solid rgba(255, 255, 255, 0.08)',
+                transition: 'all 0.2s ease'
+              }}
+            >
+              {renderUserAvatar(user, 32)}
+              <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-main)' }}>{user.name}</span>
             </div>
           </div>
         </div>
@@ -4035,46 +4040,49 @@ const Dashboard = () => {
                         </div>
 
                         {/* Segment Filter Buttons */}
-                        <div style={{ display: 'flex', gap: '8px', background: 'rgba(255,255,255,0.03)', padding: '4px', borderRadius: 'var(--radius-lg)', border: '1px solid rgba(255,255,255,0.06)' }}>
-                          {[
-                            { key: 'active', label: '🟢 Active / Current', count: activeCount },
-                            { key: 'completed', label: '✅ Completed', count: completedCount },
-                            { key: 'all', label: '🌐 All Batches', count: batches.length },
-                          ].map(seg => {
-                            const isSelected = batchSegmentFilter === seg.key;
-                            return (
-                              <button
-                                key={seg.key}
-                                onClick={() => setBatchSegmentFilter(seg.key)}
-                                style={{
-                                  padding: '7px 14px',
-                                  borderRadius: 'var(--radius-md)',
-                                  fontSize: '0.81rem',
-                                  fontWeight: 800,
-                                  cursor: 'pointer',
-                                  border: 'none',
-                                  background: isSelected ? 'linear-gradient(135deg, #3B82F6 0%, #1D4ED8 100%)' : 'transparent',
-                                  color: isSelected ? '#FFFFFF' : 'var(--text-muted)',
-                                  boxShadow: isSelected ? '0 2px 10px rgba(59,130,246,0.3)' : 'none',
-                                  transition: 'all 0.15s ease',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: '6px'
-                                }}
-                              >
-                                {seg.label}
-                                <span style={{
-                                  fontSize: '0.7rem',
-                                  padding: '1px 6px',
-                                  borderRadius: 'var(--radius-full)',
-                                  background: isSelected ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.08)',
-                                  color: isSelected ? '#FFFFFF' : 'var(--text-muted)'
-                                }}>
-                                  {seg.count}
-                                </span>
-                              </button>
-                            );
-                          })}
+                        <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none' }}>
+                          <div style={{ display: 'flex', gap: '6px', background: 'rgba(255,255,255,0.03)', padding: '4px', borderRadius: 'var(--radius-lg)', border: '1px solid rgba(255,255,255,0.06)', minWidth: 'max-content' }}>
+                            {[
+                              { key: 'active', label: '🟢 Active', count: activeCount },
+                              { key: 'completed', label: '✅ Completed', count: completedCount },
+                              { key: 'all', label: '🌐 All', count: batches.length },
+                            ].map(seg => {
+                              const isSelected = batchSegmentFilter === seg.key;
+                              return (
+                                <button
+                                  key={seg.key}
+                                  onClick={() => setBatchSegmentFilter(seg.key)}
+                                  style={{
+                                    padding: '7px 12px',
+                                    borderRadius: 'var(--radius-md)',
+                                    fontSize: '0.81rem',
+                                    fontWeight: 800,
+                                    cursor: 'pointer',
+                                    border: 'none',
+                                    whiteSpace: 'nowrap',
+                                    background: isSelected ? 'linear-gradient(135deg, #3B82F6 0%, #1D4ED8 100%)' : 'transparent',
+                                    color: isSelected ? '#FFFFFF' : 'var(--text-muted)',
+                                    boxShadow: isSelected ? '0 2px 10px rgba(59,130,246,0.3)' : 'none',
+                                    transition: 'all 0.15s ease',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '6px'
+                                  }}
+                                >
+                                  {seg.label}
+                                  <span style={{
+                                    fontSize: '0.7rem',
+                                    padding: '1px 6px',
+                                    borderRadius: 'var(--radius-full)',
+                                    background: isSelected ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.08)',
+                                    color: isSelected ? '#FFFFFF' : 'var(--text-muted)'
+                                  }}>
+                                    {seg.count}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
                       </div>
 
@@ -5058,9 +5066,10 @@ const Dashboard = () => {
 
                         {/* Multi-Resource Link Repeater Section */}
                         <div style={{ background: 'rgba(7,10,19,0.95)', padding: '20px', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-color)' }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-                            <div style={{ fontSize: '0.9rem', fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                              <LinkIcon size={16} style={{ color: '#3B82F6' }} /> Attach Resources &amp; Links for Lecture #{materialForm.lectureNumber}
+                          <div style={{ marginBottom: '14px' }}>
+                            <div style={{ fontSize: '0.9rem', fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
+                              <LinkIcon size={16} style={{ color: '#3B82F6', flexShrink: 0 }} />
+                              Attach Resources &amp; Links for Lecture #{materialForm.lectureNumber}
                             </div>
                             <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
                               Add slides, suggestive videos, handnotes, OneDrive links, etc.
@@ -5069,10 +5078,9 @@ const Dashboard = () => {
 
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                             {(materialForm.items || []).map((item, idx) => (
-                              <div key={idx} style={{ display: 'grid', gridTemplateColumns: '180px 1fr 1fr 36px', gap: '10px', alignItems: 'center', background: 'rgba(255,255,255,0.02)', padding: '12px', borderRadius: 'var(--radius-md)', border: '1px solid rgba(255,255,255,0.06)' }}>
-                                
-                                {/* Category Dropdown */}
-                                <div>
+                              <div key={idx} style={{ background: 'rgba(255,255,255,0.02)', padding: '12px', borderRadius: 'var(--radius-md)', border: '1px solid rgba(255,255,255,0.06)' }}>
+                                {/* Row 1: Category + Delete button */}
+                                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '8px' }}>
                                   <select
                                     value={item.category}
                                     onChange={e => {
@@ -5083,7 +5091,7 @@ const Dashboard = () => {
                                         return { ...prev, items: newItems };
                                       });
                                     }}
-                                    style={{ width: '100%', padding: '8px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.9)', color: 'var(--text-main)', fontSize: '0.78rem', fontWeight: 700 }}
+                                    style={{ flex: 1, padding: '8px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.9)', color: 'var(--text-main)', fontSize: '0.82rem', fontWeight: 700 }}
                                   >
                                     <option value="Lecture Slide">📊 Slide Presentation</option>
                                     <option value="Recorded Class">🎥 Suggestive Video Link</option>
@@ -5092,46 +5100,6 @@ const Dashboard = () => {
                                     <option value="PDF Worksheet">📄 PDF Worksheet</option>
                                     <option value="Assignment">📋 Practice Assignment</option>
                                   </select>
-                                </div>
-
-                                {/* Resource Title */}
-                                <div>
-                                  <input 
-                                    type="text"
-                                    placeholder="Resource Title (e.g. Lecture 1 Slides)"
-                                    value={item.title}
-                                    onChange={e => {
-                                      const val = e.target.value;
-                                      setMaterialForm(prev => {
-                                        const newItems = [...prev.items];
-                                        newItems[idx].title = val;
-                                        return { ...prev, items: newItems };
-                                      });
-                                    }}
-                                    style={{ width: '100%', padding: '8px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)', fontSize: '0.82rem' }}
-                                  />
-                                </div>
-
-                                {/* Resource Link URL */}
-                                <div>
-                                  <input 
-                                    type="url"
-                                    placeholder="Resource URL (e.g. https://onedrive.live.com/...)"
-                                    value={item.url}
-                                    onChange={e => {
-                                      const val = e.target.value;
-                                      setMaterialForm(prev => {
-                                        const newItems = [...prev.items];
-                                        newItems[idx].url = val;
-                                        return { ...prev, items: newItems };
-                                      });
-                                    }}
-                                    style={{ width: '100%', padding: '8px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)', fontSize: '0.82rem' }}
-                                  />
-                                </div>
-
-                                {/* Remove Row Button */}
-                                <div>
                                   <button
                                     type="button"
                                     onClick={() => {
@@ -5141,19 +5109,48 @@ const Dashboard = () => {
                                         items: prev.items.filter((_, i) => i !== idx)
                                       }));
                                     }}
-                                    style={{ width: '32px', height: '32px', borderRadius: 'var(--radius-sm)', background: 'rgba(239,68,68,0.15)', color: '#EF4444', border: '1px solid rgba(239,68,68,0.3)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                                    style={{ width: '34px', height: '34px', flexShrink: 0, borderRadius: 'var(--radius-sm)', background: 'rgba(239,68,68,0.15)', color: '#EF4444', border: '1px solid rgba(239,68,68,0.3)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                                     title="Remove link row"
                                   >
                                     <Trash2 size={14} />
                                   </button>
                                 </div>
-
+                                {/* Row 2: Title input */}
+                                <input
+                                  type="text"
+                                  placeholder="Resource Title (e.g. Lecture 1 Slides)"
+                                  value={item.title}
+                                  onChange={e => {
+                                    const val = e.target.value;
+                                    setMaterialForm(prev => {
+                                      const newItems = [...prev.items];
+                                      newItems[idx].title = val;
+                                      return { ...prev, items: newItems };
+                                    });
+                                  }}
+                                  style={{ width: '100%', padding: '8px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)', fontSize: '0.82rem', boxSizing: 'border-box', marginBottom: '6px' }}
+                                />
+                                {/* Row 3: URL input */}
+                                <input
+                                  type="url"
+                                  placeholder="Resource URL (e.g. https://onedrive.live.com/...)"
+                                  value={item.url}
+                                  onChange={e => {
+                                    const val = e.target.value;
+                                    setMaterialForm(prev => {
+                                      const newItems = [...prev.items];
+                                      newItems[idx].url = val;
+                                      return { ...prev, items: newItems };
+                                    });
+                                  }}
+                                  style={{ width: '100%', padding: '8px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)', fontSize: '0.82rem', boxSizing: 'border-box' }}
+                                />
                               </div>
                             ))}
                           </div>
 
-                          {/* Add Link Row Button */}
-                          <div style={{ marginTop: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          {/* Bottom Action Buttons */}
+                          <div style={{ marginTop: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
                             <button
                               type="button"
                               onClick={() => {
@@ -5163,12 +5160,12 @@ const Dashboard = () => {
                                 }));
                               }}
                               className="btn btn-secondary"
-                              style={{ padding: '6px 14px', fontSize: '0.78rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}
+                              style={{ width: '100%', padding: '8px 14px', fontSize: '0.82rem', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
                             >
-                              <Plus size={14} /> Add Another Link for Lecture #{materialForm.lectureNumber}
+                              <Plus size={14} /> Add Another Resource Link
                             </button>
 
-                            <button type="submit" className="btn btn-primary" style={{ padding: '10px 24px', fontWeight: 800, fontSize: '0.88rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <button type="submit" className="btn btn-primary" style={{ width: '100%', padding: '12px 24px', fontWeight: 800, fontSize: '0.9rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
                               <Upload size={16} /> Publish All Lecture Resources
                             </button>
                           </div>
@@ -5186,8 +5183,12 @@ const Dashboard = () => {
                   if (user.role === 'teacher') {
                     availableBatches = availableBatches.filter(b => b.teacher && String(b.teacher._id || b.teacher) === String(user._id));
                   } else if (user.role === 'student') {
-                    const studentBatchIds = (user.batches || []).map(b => String(b._id || b));
-                    availableBatches = availableBatches.filter(b => studentBatchIds.includes(String(b._id)));
+                    availableBatches = availableBatches.filter(b => {
+                      const studentIds = (b.students || []).map(s => String(s._id || s));
+                      const userBatchIds = (user.batches || []).map(ub => String(ub._id || ub));
+                      const isEnrolledCourse = user.enrolledCourses && user.enrolledCourses.some(c => String(c._id || c) === String(b.course?._id || b.course));
+                      return studentIds.includes(String(user._id)) || userBatchIds.includes(String(b._id)) || isEnrolledCourse;
+                    });
                   }
 
                   // Auto-set selected batch if not set
@@ -5197,67 +5198,73 @@ const Dashboard = () => {
 
                   return (
                     <div>
-                      {/* Batch Selector Bar */}
-                      <div className="glass-panel" style={{ padding: '20px 24px', borderRadius: 'var(--radius-xl)', marginBottom: '28px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px', borderLeft: '4px solid #3B82F6' }}>
-                        
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
-                          <div style={{ padding: '10px', background: 'rgba(59, 130, 246, 0.15)', borderRadius: 'var(--radius-md)', color: '#3B82F6' }}>
-                            <Layers size={22} />
+                      {/* Batch Selector & Search Bar */}
+                      <div className="attendance-batch-bar" style={{ marginBottom: '20px', display: 'flex', flexDirection: 'column', gap: '12px', padding: '12px 14px' }}>
+                        {/* Batch Dropdown Row */}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%' }}>
+                          <div style={{ padding: '6px', background: 'rgba(59, 130, 246, 0.15)', borderRadius: 'var(--radius-sm)', color: '#3B82F6', flexShrink: 0 }}>
+                            <Layers size={16} />
                           </div>
-                          <div>
-                            <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#3B82F6', letterSpacing: '0.5px', textTransform: 'uppercase' }}>
-                              Select Academic Batch Cohort
-                            </span>
-                            <div style={{ marginTop: '2px' }}>
-                              <select
-                                value={currentBatchId}
-                                onChange={e => setSelectedMaterialBatchId(e.target.value)}
-                                style={{
-                                  padding: '8px 16px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)',
-                                  background: 'rgba(7,10,19,0.95)', color: 'var(--text-main)', fontSize: '1rem', fontWeight: 800, cursor: 'pointer', minWidth: '260px'
-                                }}
-                              >
-                                {availableBatches.length === 0 && <option value="">No Enrolled/Assigned Batches</option>}
-                                {availableBatches.map(b => (
-                                  <option key={b._id} value={b._id}>
-                                    🏷️ {b.name} ({b.course?.title || 'Academic Program'})
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                          </div>
+                          <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#3B82F6', textTransform: 'uppercase', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                            Batch:
+                          </span>
+                          <select
+                            value={currentBatchId}
+                            onChange={e => setSelectedMaterialBatchId(e.target.value)}
+                            style={{
+                              flex: 1, minWidth: 0, padding: '8px 12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)',
+                              background: 'rgba(7,10,19,0.95)', color: 'var(--text-main)', fontSize: '0.88rem', fontWeight: 700, cursor: 'pointer',
+                              width: '100%', maxWidth: '100%', boxSizing: 'border-box'
+                            }}
+                          >
+                            {availableBatches.length === 0 && <option value="">No Enrolled/Assigned Batches</option>}
+                            {availableBatches.map(b => (
+                              <option key={b._id} value={b._id}>
+                                {b.name} ({b.course?.title || 'Academic Program'})
+                              </option>
+                            ))}
+                          </select>
                         </div>
 
-                        {/* Search Input */}
-                        <div style={{ position: 'relative', width: '280px' }}>
+                        {/* Search Input Row */}
+                        <div style={{ position: 'relative', width: '100%' }}>
                           <Search size={15} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
                           <input 
                             type="text"
-                            placeholder="Search lecture links..."
+                            placeholder="Search lecture links by title or topic..."
                             value={materialSearchQuery}
                             onChange={e => setMaterialSearchQuery(e.target.value)}
-                            style={{ width: '100%', padding: '8px 12px 8px 36px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.95)', color: 'var(--text-main)', fontSize: '0.84rem' }}
+                            style={{ width: '100%', padding: '8px 12px 8px 36px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.95)', color: 'var(--text-main)', fontSize: '0.84rem', boxSizing: 'border-box' }}
                           />
                         </div>
-
                       </div>
 
                       {/* LECTURE-WISE RESOURCE LIST FOR SELECTED BATCH */}
                       {(() => {
                         if (!currentBatchId) {
                           return (
-                            <div className="glass-panel" style={{ padding: '40px', textAlign: 'center', borderRadius: 'var(--radius-xl)' }}>
+                            <div className="glass-panel" style={{ padding: '40px 20px', textAlign: 'center', borderRadius: 'var(--radius-xl)' }}>
                               <Layers size={36} style={{ color: 'var(--text-muted)', marginBottom: '12px' }} />
-                              <h4 style={{ fontSize: '1.1rem', fontWeight: 800 }}>No Batch Selected</h4>
-                              <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Please select a batch from the dropdown above to view lecture resources.</p>
+                              <h4 style={{ fontSize: '1.1rem', fontWeight: 800, margin: '0 0 6px 0' }}>No Assigned Batch Selected</h4>
+                              <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', margin: 0, maxWidth: '480px', marginInline: 'auto' }}>
+                                {user.role === 'student'
+                                  ? 'You are not assigned to an active batch cohort yet. Once your course enrollment is assigned to a batch by administration, lecture materials will appear here.'
+                                  : 'Please select a batch from the dropdown above to view lecture resources.'}
+                              </p>
                             </div>
                           );
                         }
 
-                        // Filter materials for this specific batch & search query
+                        // Filter materials for this specific batch or matching course & search query
+                        const selectedBatchCourseId = String(selectedBatchObj?.course?._id || selectedBatchObj?.course || '');
                         const batchMaterials = (materials || []).filter(item => {
-                          const matBatchId = String(item.batch?._id || item.batch);
-                          if (matBatchId !== String(currentBatchId)) return false;
+                          const matBatchId = String(item.batch?._id || item.batch || '');
+                          const matCourseId = String(item.course?._id || item.course || '');
+
+                          const isBatchMatch = matBatchId === String(currentBatchId);
+                          const isCourseMatch = !matBatchId && matCourseId && selectedBatchCourseId && matCourseId === selectedBatchCourseId;
+
+                          if (!isBatchMatch && !isCourseMatch) return false;
 
                           if (materialSearchQuery.trim()) {
                             const query = materialSearchQuery.toLowerCase();
@@ -5332,7 +5339,7 @@ const Dashboard = () => {
                                     </span>
                                   </div>
 
-                                  {/* Sleek Horizontal Resource List */}
+                                  {/* Sleek Resource List */}
                                   <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                                     {lecMaterials.map(mat => {
                                       const cat = mat.category || 'PDF Worksheet';
@@ -5366,35 +5373,38 @@ const Dashboard = () => {
                                       const canManage = user.role === 'admin' || (user.role === 'teacher' && String(mat.uploadedBy?._id || mat.uploadedBy) === String(user._id));
 
                                       return (
-                                        <div key={mat._id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'rgba(7,10,19,0.85)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: 'var(--radius-md)', padding: '12px 18px', gap: '16px', flexWrap: 'wrap' }}>
+                                        <div key={mat._id} className="study-material-card" style={{ background: 'rgba(7,10,19,0.85)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: 'var(--radius-md)', padding: '14px 16px' }}>
                                           
-                                          {/* Left Info Group */}
-                                          <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flex: 1, minWidth: '240px' }}>
-                                            <span style={{ fontSize: '0.72rem', fontWeight: 800, padding: '4px 10px', borderRadius: 'var(--radius-full)', background: badgeBg, color: badgeColor, border: `1px solid ${badgeColor}33`, whiteSpace: 'nowrap' }}>
-                                              {catLabel}
-                                            </span>
+                                          {/* Main Info */}
+                                          <div style={{ flex: 1, minWidth: 0 }}>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px', flexWrap: 'wrap' }}>
+                                              <span style={{ fontSize: '0.72rem', fontWeight: 800, padding: '3px 9px', borderRadius: 'var(--radius-full)', background: badgeBg, color: badgeColor, border: `1px solid ${badgeColor}33`, whiteSpace: 'nowrap' }}>
+                                                {catLabel}
+                                              </span>
+                                              {mat.topic && mat.topic !== sampleTopic && (
+                                                <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                                                  Topic: <strong style={{ color: 'var(--text-main)' }}>{mat.topic}</strong>
+                                                </span>
+                                              )}
+                                            </div>
 
-                                            <div>
-                                              <h5 style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--text-main)', margin: '0 0 2px 0' }}>
-                                                {mat.title}
-                                              </h5>
-                                              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-                                                {mat.topic && mat.topic !== sampleTopic && (
-                                                  <span>Topic: <strong style={{ color: 'var(--text-main)' }}>{mat.topic}</strong></span>
-                                                )}
-                                                <span>Uploaded by: <strong style={{ color: 'var(--text-main)' }}>{mat.uploadedBy?.name || 'Instructor'}</strong></span>
-                                              </div>
+                                            <h5 style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--text-main)', margin: '0 0 4px 0', wordBreak: 'break-word' }}>
+                                              {mat.title}
+                                            </h5>
+
+                                            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                                              Uploaded by: <strong style={{ color: 'var(--text-main)' }}>{mat.uploadedBy?.name || 'Instructor'}</strong>
                                             </div>
                                           </div>
 
-                                          {/* Right Action Group */}
-                                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                          {/* Action Buttons */}
+                                          <div className="study-material-actions" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                                             <a 
                                               href={mat.url} 
                                               target="_blank" 
                                               rel="noopener noreferrer" 
-                                              className="btn btn-secondary" 
-                                              style={{ padding: '6px 14px', fontSize: '0.78rem', fontWeight: 700, textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '6px' }}
+                                              className="btn btn-secondary material-access-btn" 
+                                              style={{ padding: '7px 16px', fontSize: '0.8rem', fontWeight: 700, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px', borderRadius: 'var(--radius-md)' }}
                                             >
                                               {isVideo ? <Video size={14} /> : <ExternalLink size={14} />}
                                               {isVideo ? 'Watch Video' : isCloud ? 'Open Folder' : isSlide ? 'View Slides' : 'Open Link'}
@@ -5900,63 +5910,53 @@ const Dashboard = () => {
                         </p>
                       </div>
 
-                      {/* Batch Cohort Selector Box */}
-                      <div className="glass-panel" style={{ padding: '20px 24px', borderRadius: 'var(--radius-xl)', marginBottom: '24px', borderLeft: '4px solid var(--secondary-color)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                          <div style={{ padding: '10px', background: 'rgba(34, 197, 94, 0.15)', borderRadius: 'var(--radius-md)', color: 'var(--secondary-color)' }}>
-                            <Layers size={22} />
+                      {/* Batch Cohort Selector Box - Compact */}
+                      <div className="attendance-batch-bar" style={{ marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                          <div style={{ padding: '6px', background: 'rgba(34, 197, 94, 0.15)', borderRadius: 'var(--radius-sm)', color: 'var(--secondary-color)' }}>
+                            <Layers size={16} />
                           </div>
-                          <div>
-                            <span style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--secondary-color)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                              Select Assigned Batch Cohort
-                            </span>
-                            <div style={{ marginTop: '4px' }}>
-                              <select
-                                value={currentBatchId}
-                                onChange={e => setSelectedStudentAttendanceBatchId(e.target.value)}
-                                style={{
-                                  padding: '10px 16px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)',
-                                  background: 'rgba(7,10,19,0.95)', color: 'var(--text-main)', fontSize: '1rem', fontWeight: 800, cursor: 'pointer', minWidth: '280px'
-                                }}
-                              >
-                                {studentBatches.map(b => (
-                                  <option key={b._id} value={b._id}>
-                                    🏷️ {b.name} ({b.course?.title || 'Academic Program'})
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                          </div>
+                          <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--secondary-color)', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>Batch:</span>
                         </div>
-
-                        {/* Batch Quick Info Pill */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                          <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid var(--border-color)', padding: '8px 16px', borderRadius: 'var(--radius-full)', fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-muted)' }}>
-                            Teacher: <strong style={{ color: 'var(--text-main)' }}>{selectedBatchObj.teacher?.name || 'Instructor'}</strong>
-                          </div>
-                        </div>
+                        <select
+                          className="attendance-batch-selector"
+                          value={currentBatchId}
+                          onChange={e => setSelectedStudentAttendanceBatchId(e.target.value)}
+                          style={{
+                            flex: 1, minWidth: 0, padding: '8px 12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)',
+                            background: 'rgba(7,10,19,0.95)', color: 'var(--text-main)', fontSize: '0.9rem', fontWeight: 700, cursor: 'pointer',
+                            width: '100%', maxWidth: '100%', boxSizing: 'border-box'
+                          }}
+                        >
+                          {studentBatches.map(b => (
+                            <option key={b._id} value={b._id}>
+                              {b.name} — {b.course?.title || 'Academic Program'}
+                            </option>
+                          ))}
+                        </select>
+                        <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                          👨‍🏫 {selectedBatchObj.teacher?.name || 'Instructor'}
+                        </span>
                       </div>
 
                       {/* Attendance Stats Cards Grid */}
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px', marginBottom: '24px' }}>
-                        <div className="glass-panel" style={{ padding: '20px', borderRadius: 'var(--radius-xl)', borderTop: `3px solid ${statusBadgeColor}` }}>
-                          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase', display: 'block', marginBottom: '4px' }}>Overall Turnout</span>
-                          <div style={{ fontSize: '1.8rem', fontWeight: 900, color: statusBadgeColor }}>{turnoutPct}%</div>
-                          <span style={{ fontSize: '0.75rem', fontWeight: 800, color: statusBadgeColor, display: 'inline-block', marginTop: '4px' }}>
-                            {statusBadgeText}
-                          </span>
+                      <div className="attendance-stats-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px', marginBottom: '20px' }}>
+                        <div className="glass-panel attendance-stat-card" style={{ padding: '14px 16px', borderRadius: 'var(--radius-lg)', borderTop: `3px solid ${statusBadgeColor}` }}>
+                          <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase', display: 'block', marginBottom: '4px' }}>Turnout</span>
+                          <div style={{ fontSize: '1.5rem', fontWeight: 900, color: statusBadgeColor, lineHeight: 1 }}>{turnoutPct}%</div>
+                          <span style={{ fontSize: '0.65rem', fontWeight: 800, color: statusBadgeColor, display: 'inline-block', marginTop: '4px' }}>{statusBadgeText}</span>
                         </div>
 
-                        <div className="glass-panel" style={{ padding: '20px', borderRadius: 'var(--radius-xl)', borderTop: '3px solid #3B82F6' }}>
-                          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase', display: 'block', marginBottom: '4px' }}>Classes Attended</span>
-                          <div style={{ fontSize: '1.8rem', fontWeight: 900, color: '#3B82F6' }}>{presentCount} <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)', fontWeight: 600 }}>/ {totalClassesConducted}</span></div>
-                          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block', marginTop: '4px' }}>Total Sessions Held</span>
+                        <div className="glass-panel attendance-stat-card" style={{ padding: '14px 16px', borderRadius: 'var(--radius-lg)', borderTop: '3px solid #3B82F6' }}>
+                          <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase', display: 'block', marginBottom: '4px' }}>Attended</span>
+                          <div style={{ fontSize: '1.5rem', fontWeight: 900, color: '#3B82F6', lineHeight: 1 }}>{presentCount}<span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>/{totalClassesConducted}</span></div>
+                          <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)', display: 'block', marginTop: '4px' }}>Sessions</span>
                         </div>
 
-                        <div className="glass-panel" style={{ padding: '20px', borderRadius: 'var(--radius-xl)', borderTop: '3px solid #EF4444' }}>
-                          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase', display: 'block', marginBottom: '4px' }}>Missed Sessions</span>
-                          <div style={{ fontSize: '1.8rem', fontWeight: 900, color: '#EF4444' }}>{absentCount}</div>
-                          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block', marginTop: '4px' }}>Absences Recorded</span>
+                        <div className="glass-panel attendance-stat-card" style={{ padding: '14px 16px', borderRadius: 'var(--radius-lg)', borderTop: '3px solid #EF4444' }}>
+                          <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase', display: 'block', marginBottom: '4px' }}>Missed</span>
+                          <div style={{ fontSize: '1.5rem', fontWeight: 900, color: '#EF4444', lineHeight: 1 }}>{absentCount}</div>
+                          <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)', display: 'block', marginTop: '4px' }}>Absences</span>
                         </div>
                       </div>
 

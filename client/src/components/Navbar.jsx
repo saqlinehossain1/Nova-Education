@@ -2,18 +2,18 @@ import React, { useContext, useState, useEffect } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import TransparentLogo from './TransparentLogo';
-import { Sun, Moon, ChevronDown, Menu, X, User as UserIcon, LogOut } from 'lucide-react';
+import { ChevronDown, Menu, X, User as UserIcon, LogOut } from 'lucide-react';
 
 const Navbar = () => {
   const { user, logout } = useContext(AuthContext);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [theme, setTheme] = useState(localStorage.getItem('theme') || 'dark');
   const navigate = useNavigate();
 
+  // Always force dark mode
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('theme', theme);
-  }, [theme]);
+    document.documentElement.setAttribute('data-theme', 'dark');
+    localStorage.setItem('theme', 'dark');
+  }, []);
 
   // Lock body scroll when mobile drawer is open
   useEffect(() => {
@@ -23,10 +23,6 @@ const Navbar = () => {
       document.body.style.overflow = '';
     }
   }, [mobileOpen]);
-
-  const toggleTheme = () => {
-    setTheme(theme === 'dark' ? 'light' : 'dark');
-  };
 
   const handleLogout = () => {
     logout();
@@ -43,20 +39,20 @@ const Navbar = () => {
       <div className="navbar">
         {/* Brand Logo */}
         <Link to="/" className="logo-container" onClick={() => setMobileOpen(false)}>
-          <TransparentLogo 
-            src={theme === 'dark' ? '/assets/images/logo_dark.png' : '/assets/images/logo.png'} 
-            theme={theme} 
-            alt="Nova Education Logo" 
-            className="logo-img" 
-            style={{ maxHeight: '48px' }} 
+          <TransparentLogo
+            src="/assets/images/logo_dark.png"
+            theme="dark"
+            alt="Nova Education Logo"
+            className="logo-img"
+            style={{ maxHeight: '48px' }}
           />
         </Link>
 
         {/* Mobile Backdrop Overlay */}
         {mobileOpen && (
-          <div 
+          <div
             className="nav-backdrop-overlay"
-            onClick={() => setMobileOpen(false)} 
+            onClick={() => setMobileOpen(false)}
             style={{
               position: 'fixed',
               top: 0,
@@ -74,8 +70,8 @@ const Navbar = () => {
         {/* Store Navigation Menu */}
         <nav className={`nav-menu ${mobileOpen ? 'open' : ''}`}>
           <div className="nav-links-wrapper">
-            <NavLink 
-              to="/" 
+            <NavLink
+              to="/"
               className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
               onClick={() => setMobileOpen(false)}
               end
@@ -83,16 +79,16 @@ const Navbar = () => {
               Home
             </NavLink>
 
-            <NavLink 
-              to="/courses" 
+            <NavLink
+              to="/courses"
               className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
               onClick={() => setMobileOpen(false)}
             >
               Courses
             </NavLink>
 
-            <NavLink 
-              to="/free-modules" 
+            <NavLink
+              to="/free-modules"
               className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
               onClick={() => setMobileOpen(false)}
               style={{ display: 'inline-flex', alignItems: 'center' }}
@@ -100,8 +96,8 @@ const Navbar = () => {
               <span className="highlight-free">Free</span> Module
             </NavLink>
 
-            <NavLink 
-              to="/parent" 
+            <NavLink
+              to="/parent"
               className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
               onClick={() => setMobileOpen(false)}
             >
@@ -114,17 +110,17 @@ const Navbar = () => {
                 Forum <ChevronDown size={14} />
               </span>
               <div className="dropdown-menu-list">
-                <Link 
-                  to="/student-forum" 
-                  className="dropdown-item" 
+                <Link
+                  to="/student-forum"
+                  className="dropdown-item"
                   onClick={() => setMobileOpen(false)}
                 >
                   Student Forum
                 </Link>
                 {user && (user.role === 'teacher' || user.role === 'admin') && (
-                  <Link 
-                    to="/teacher-forum" 
-                    className="dropdown-item" 
+                  <Link
+                    to="/teacher-forum"
+                    className="dropdown-item"
                     onClick={() => setMobileOpen(false)}
                   >
                     Teacher Forum
@@ -134,23 +130,13 @@ const Navbar = () => {
             </div>
           </div>
 
-          {/* Right Action Controls: Theme + User / Auth */}
+          {/* Right Action Controls */}
           <div className="nav-actions-wrapper">
-            {/* Theme Toggle Button */}
-            <button 
-              onClick={toggleTheme} 
-              className="theme-toggle-btn"
-              title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-            >
-              {theme === 'dark' ? <Sun size={18} style={{ color: 'var(--cta-color)' }} /> : <Moon size={18} />}
-              <span className="mobile-only-label">{theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
-            </button>
-
             {user ? (
               <div className="user-controls">
-                <Link 
-                  to="/dashboard" 
-                  className="nav-user-pill" 
+                <Link
+                  to="/dashboard"
+                  className="nav-user-pill"
                   onClick={() => setMobileOpen(false)}
                   title="Go to your dashboard"
                 >
@@ -175,8 +161,8 @@ const Navbar = () => {
         </nav>
 
         {/* Mobile Hamburger Toggle Button */}
-        <button 
-          className={`hamburger ${mobileOpen ? 'open' : ''}`} 
+        <button
+          className={`hamburger ${mobileOpen ? 'open' : ''}`}
           onClick={toggleMobile}
           aria-label="Toggle Navigation Menu"
         >

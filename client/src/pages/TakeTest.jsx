@@ -309,7 +309,7 @@ const TakeTest = () => {
     }
 
     // Submit evaluation score to server for candidate logging and profile metric update
-    fetch('http://localhost:5000/api/courses/submit-test', {
+    fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000/api'}/courses/submit-test`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -368,12 +368,12 @@ const TakeTest = () => {
         {!isSubmitted ? (
           <div>
             {/* Top Bar with Timer & Candidate Info */}
-            <div className="glass-panel" style={{
+            <div className="glass-panel test-top-bar" style={{
               padding: '20px 28px',
               borderRadius: 'var(--radius-xl)',
               marginBottom: '32px',
               display: 'flex',
-              justify: 'space-between',
+              justifyContent: 'space-between',
               alignItems: 'center',
               flexWrap: 'wrap',
               gap: '16px',
@@ -418,7 +418,7 @@ const TakeTest = () => {
             </div>
 
             {/* Question Progress Tracker & Card Layout */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 300px', gap: '32px' }}>
+            <div className="test-body-wrapper" style={{ display: 'grid', gridTemplateColumns: '1fr 300px', gap: '32px' }}>
               
               {/* Question Card */}
               <div className="glass-panel" style={{ padding: '36px', borderRadius: 'var(--radius-xl)' }}>
@@ -507,7 +507,7 @@ const TakeTest = () => {
               </div>
 
               {/* Question Navigation Drawer Palette */}
-              <div className="glass-panel" style={{ padding: '24px', borderRadius: 'var(--radius-xl)', height: 'fit-content' }}>
+              <div className="glass-panel test-question-palette" style={{ padding: '24px', borderRadius: 'var(--radius-xl)', height: 'fit-content' }}>
                 <h4 style={{ fontSize: '1rem', fontWeight: 800, marginBottom: '16px', color: 'var(--text-main)' }}>
                   Question Palette
                 </h4>
