@@ -874,9 +874,14 @@ const Dashboard = () => {
   useEffect(() => {
     if (selectedBatchForAttendance) {
       fetchBatchLogs(selectedBatchForAttendance);
-      setSelectedLectureSessionId('');
-      setAttendanceRecords({});
-      setAttendanceMsg('');
+      const curB = batches.find(b => String(b._id) === String(selectedBatchForAttendance));
+      if (curB?.classStatus === 'Live') {
+        handleSelectLectureSession('new');
+      } else {
+        setSelectedLectureSessionId('');
+        setAttendanceRecords({});
+        setAttendanceMsg('');
+      }
     } else {
       setBatchAttendanceLogs([]);
       setSelectedLectureSessionId('');
@@ -897,7 +902,7 @@ const Dashboard = () => {
     const studentList = (curB?.students || []).filter(Boolean);
 
     if (sessionId === 'new') {
-      // Default all enrolled batch students to 'Present' for new lecture
+      // Default all enrolled batch students to 'Present' for active live lecture
       const defaultMap = {};
       studentList.forEach(st => {
         const stId = String(st._id || st);
@@ -916,6 +921,74 @@ const Dashboard = () => {
         });
         setAttendanceRecords(initialMap);
       }
+    }
+  };
+
+  const handleMarkAttendanceSubmit = async (e) => {
+    if (e) e.preventDefault();
+    if (!selectedBatchForAttendance) {
+      setAttendanceMsg('Please select a batch cohort first.');
+      return;
+    }
+
+    const curB = batches.find(b => String(b._id) === String(selectedBatchForAttendance));
+    const studentList = (curB?.students || []).filter(Boolean);
+
+    if (studentList.length === 0) {
+      setAttendanceMsg('No enrolled students found in this batch cohort to mark attendance for.');
+      return;
+    }
+
+    const isNew = selectedLectureSessionId === 'new';
+
+    // Enforcement: Attendance for new lectures must be activated via a Live Class session
+    if (isNew && curB?.classStatus !== 'Live') {
+      setAttendanceMsg('⚠️ Attendance marking for a new lecture is activated when you start a Live Class session. Please start the live class first or select a previously recorded session below to edit.');
+      return;
+    }
+
+    setAttendanceMsg('Saving attendance records...');
+
+    const recordsArray = studentList.map(st => {
+      const stId = String(st._id || st);
+      return {
+        student: stId,
+        status: attendanceRecords[stId] || 'Present'
+      };
+    });
+
+    const payload = {
+      batch: selectedBatchForAttendance,
+      records: recordsArray
+    };
+
+    if (!isNew && selectedLectureSessionId) {
+      payload.attendanceId = selectedLectureSessionId;
+    } else if (curB?.currentSessionLog) {
+      payload.sessionLog = curB.currentSessionLog;
+    }
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/attendance`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify(payload)
+      });
+
+      if (res.ok) {
+        setAttendanceMsg('✅ Attendance records saved successfully!');
+        await fetchBatchLogs(selectedBatchForAttendance);
+        if (user.role === 'admin') await fetchAllAttendanceReports();
+      } else {
+        const data = await res.json();
+        setAttendanceMsg(data.message || 'Failed to save attendance records.');
+      }
+    } catch (err) {
+      console.error(err);
+      setAttendanceMsg('Server error saving attendance records.');
     }
   };
 
@@ -1625,11 +1698,15 @@ const Dashboard = () => {
 
     const courseId = typeof batch.course === 'object' ? (batch.course?._id || '') : (batch.course || '');
     const teacherId = typeof batch.teacher === 'object' ? (batch.teacher?._id || '') : (batch.teacher || '');
+    const initialTeachers = Array.isArray(batch.teachers) && batch.teachers.length > 0
+      ? batch.teachers.map(t => typeof t === 'object' ? String(t._id || t) : String(t))
+      : (teacherId ? [String(teacherId)] : []);
 
     setBatchForm({
       name: batch.name || '',
       course: String(courseId),
       teacher: String(teacherId),
+      teachers: initialTeachers,
       students: studentIds,
       scheduleDate: sDate,
       startTime: sStart,
@@ -1647,11 +1724,16 @@ const Dashboard = () => {
 
   const handleSaveBatchModal = async (e) => {
     if (e) e.preventDefault();
-    const teacherId = String(typeof batchForm.teacher === 'object' ? batchForm.teacher?._id : (batchForm.teacher || ''));
     const courseId = String(typeof batchForm.course === 'object' ? batchForm.course?._id : (batchForm.course || ''));
+    
+    let teacherList = Array.isArray(batchForm.teachers) ? batchForm.teachers : [];
+    if (teacherList.length === 0 && batchForm.teacher) {
+      const fallbackId = String(typeof batchForm.teacher === 'object' ? batchForm.teacher?._id : batchForm.teacher);
+      if (fallbackId) teacherList = [fallbackId];
+    }
 
-    if (!batchForm.name || !courseId || !teacherId) {
-      setBatchMsg('Please fill in Batch Name, Course, and Assigned Instructor.');
+    if (!batchForm.name || !courseId || teacherList.length === 0) {
+      setBatchMsg('Please fill in Batch Name, Course, and select at least one Assigned Instructor.');
       return;
     }
 
@@ -1665,7 +1747,8 @@ const Dashboard = () => {
     const payload = {
       name: batchForm.name,
       course: courseId,
-      teacher: teacherId,
+      teachers: teacherList,
+      teacher: teacherList[0],
       students: batchForm.students,
       schedule: combinedSchedule,
       liveClassUrl: batchForm.liveClassUrl || ''
@@ -1777,53 +1860,7 @@ const Dashboard = () => {
     });
   };
 
-  const handleMarkAttendanceSubmit = async (e) => {
-    e.preventDefault();
-    if (!selectedBatchForAttendance) return;
 
-    const currentBatchObj = batches.find(b => b._id === selectedBatchForAttendance);
-    if (!currentBatchObj) return;
-
-    const records = (currentBatchObj.students || []).map(student => {
-      const rawId = student._id || student;
-      const stIdStr = String(rawId);
-      return {
-        student: rawId,
-        status: attendanceRecords[stIdStr] || attendanceRecords[rawId] || 'Present'
-      };
-    });
-
-    const isEditing = selectedLectureSessionId !== 'new';
-    setAttendanceMsg(isEditing ? 'Updating lecture attendance record...' : 'Submitting new lecture attendance...');
-
-    try {
-      const res = await fetch(`${API_BASE_URL}/attendance`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          attendanceId: isEditing ? selectedLectureSessionId : undefined,
-          batch: selectedBatchForAttendance,
-          date: isEditing ? undefined : new Date(),
-          records
-        })
-      });
-
-      if (res.ok) {
-        setAttendanceMsg(isEditing ? 'Lecture attendance updated successfully!' : 'New lecture attendance recorded successfully!');
-        await fetchBatchLogs(selectedBatchForAttendance);
-        await fetchAllAttendanceReports();
-        if (!isEditing) {
-          setSelectedLectureSessionId('new');
-        }
-      } else {
-        const data = await res.json();
-        setAttendanceMsg(data.message || 'Failed to save attendance');
-      }
-    } catch (err) { setAttendanceMsg('Server error saving attendance'); }
-  };
 
   const handleCreateAnnouncement = async (e) => {
     e.preventDefault();
@@ -4124,9 +4161,11 @@ const Dashboard = () => {
                             {/* Batches Grid for this Course */}
                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '20px' }}>
                               {group.batches.map(batch => {
-                                const studentCount = (batch.students || []).length;
+                                const studentCount = (batch.students || []).map(Boolean).length;
                                 const courseTitle = batch.course?.title || group.title;
-                                const teacherName = batch.teacher?.name || 'Unassigned Instructor';
+                                const teacherName = (Array.isArray(batch.teachers) && batch.teachers.length > 0)
+                                  ? batch.teachers.map(t => typeof t === 'object' ? t.name : t).filter(Boolean).join(', ')
+                                  : (batch.teacher?.name || 'Unassigned Instructor');
                                 const isDone = getBatchCompleted(batch);
 
                                 return (
@@ -4607,93 +4646,7 @@ const Dashboard = () => {
                   ))}
                 </div>
 
-                {/* Per-Teacher Summary Cards (Admin Only) */}
-                {user.role === 'admin' && (() => {
-                  const teacherGroups = {};
-                  sessionLogs.forEach(log => {
-                    const tid = log.teacher?._id || 'unknown';
-                    if (!teacherGroups[tid]) {
-                      teacherGroups[tid] = {
-                        teacher: log.teacher,
-                        sessions: [],
-                        totalMins: 0,
-                        live: 0,
-                        completed: 0
-                      };
-                    }
-                    teacherGroups[tid].sessions.push(log);
-                    teacherGroups[tid].totalMins += log.durationMinutes || 0;
-                    if (log.status === 'Live') teacherGroups[tid].live += 1;
-                    else if (log.status === 'Completed') teacherGroups[tid].completed += 1;
-                  });
 
-                  const teacherList = Object.values(teacherGroups);
-                  if (teacherList.length === 0) return null;
-
-                  return (
-                    <div style={{ marginBottom: '28px' }}>
-                      <div style={{ fontSize: '0.8rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', marginBottom: '12px' }}>
-                        Teacher Presence & Activity Summary
-                      </div>
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '14px' }}>
-                        {teacherList.map(group => {
-                          const totalHrs = Math.floor(group.totalMins / 60);
-                          const totalMinRem = group.totalMins % 60;
-                          const isLiveNow = group.live > 0;
-                          const attendanceRate = group.sessions.length > 0
-                            ? Math.round((group.completed / group.sessions.length) * 100) : 100;
-
-                          return (
-                            <div key={group.teacher?._id || 'uk'} style={{
-                              background: isLiveNow ? 'rgba(239,68,68,0.06)' : 'rgba(255,255,255,0.025)',
-                              border: isLiveNow ? '1px solid rgba(239,68,68,0.3)' : '1px solid var(--border-color)',
-                              borderRadius: 'var(--radius-lg)',
-                              padding: '16px 18px',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '14px',
-                              position: 'relative',
-                              overflow: 'hidden'
-                            }}>
-                              {isLiveNow && (
-                                <div style={{ position: 'absolute', top: 0, right: 0, width: '60px', height: '60px', background: 'rgba(239,68,68,0.08)', borderBottomLeftRadius: '50%' }} />
-                              )}
-                              {/* Avatar */}
-                              <div style={{ width: '44px', height: '44px', borderRadius: '50%', background: isLiveNow ? 'linear-gradient(135deg,#EF4444,#B91C1C)' : 'linear-gradient(135deg,#3B82F6,#1D4ED8)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 900, fontSize: '1rem', flexShrink: 0, position: 'relative' }}>
-                                {(group.teacher?.name || 'T').charAt(0).toUpperCase()}
-                                {isLiveNow && (
-                                  <span style={{ position: 'absolute', bottom: '-2px', right: '-2px', width: '12px', height: '12px', background: '#EF4444', borderRadius: '50%', border: '2px solid var(--bg-main)' }} />
-                                )}
-                              </div>
-                              {/* Info */}
-                              <div style={{ flex: 1, minWidth: 0 }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-                                  <span style={{ fontWeight: 800, fontSize: '0.95rem', color: 'var(--text-main)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                    {group.teacher?.name || 'Instructor'}
-                                  </span>
-                                  <span style={{
-                                    fontSize: '0.65rem', fontWeight: 900, padding: '2px 7px', borderRadius: 'var(--radius-full)',
-                                    background: isLiveNow ? 'rgba(239,68,68,0.2)' : 'rgba(34,197,94,0.15)',
-                                    color: isLiveNow ? '#EF4444' : '#22C55E',
-                                    border: isLiveNow ? '1px solid rgba(239,68,68,0.4)' : '1px solid rgba(34,197,94,0.3)',
-                                    flexShrink: 0
-                                  }}>
-                                    {isLiveNow ? '● LIVE' : '● PRESENT'}
-                                  </span>
-                                </div>
-                                <div style={{ display: 'flex', gap: '14px', fontSize: '0.78rem', color: 'var(--text-muted)', flexWrap: 'wrap' }}>
-                                  <span>📚 <strong style={{ color: 'var(--text-light)' }}>{group.sessions.length}</strong> lectures</span>
-                                  <span>⏱️ <strong style={{ color: '#3B82F6' }}>{totalHrs > 0 ? `${totalHrs}h ${totalMinRem}m` : `${group.totalMins}m`}</strong></span>
-                                  <span>✅ <strong style={{ color: '#22C55E' }}>{group.completed}</strong> done</span>
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })()}
 
                 {/* Course + Batch Selector */}
 
@@ -4792,8 +4745,17 @@ const Dashboard = () => {
                       </colgroup>
                       <thead>
                         <tr style={{ background: 'rgba(59,130,246,0.07)', borderBottom: '1px solid var(--border-color)' }}>
-                          {['Teacher', 'Batch / Course', 'Lecture #', 'Date', 'Timing', 'Duration', 'Teacher Present', 'Status'].map(h => (
-                            <th key={h} style={{ padding: '11px 14px', fontWeight: 800, color: 'var(--text-muted)', fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.5px', whiteSpace: 'nowrap' }}>{h}</th>
+                          {[
+                            { label: 'Teacher', align: 'left' },
+                            { label: 'Batch / Course', align: 'left' },
+                            { label: 'Lecture #', align: 'center' },
+                            { label: 'Date', align: 'left' },
+                            { label: 'Timing', align: 'left' },
+                            { label: 'Duration', align: 'left' },
+                            { label: 'Teacher Present', align: 'center' },
+                            { label: 'Status', align: 'center' },
+                          ].map(h => (
+                            <th key={h.label} style={{ padding: '11px 14px', fontWeight: 800, color: 'var(--text-muted)', fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.5px', whiteSpace: 'nowrap', textAlign: h.align }}>{h.label}</th>
                           ))}
                         </tr>
                       </thead>
@@ -4842,7 +4804,7 @@ const Dashboard = () => {
                               const mins = dur % 60;
                               const durStr = log.status === 'Live' ? null : (hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m`);
                               const isLive = log.status === 'Live';
-                              const teacherPresent = isLive || (dur > 0);
+                              const teacherPresent = isLive || (log.teacherStatus ? log.teacherStatus === 'Present' : dur >= 90);
 
                               return (
                                 <tr
@@ -5181,7 +5143,10 @@ const Dashboard = () => {
                   // Determine user's viewable batches
                   let availableBatches = (batches || []);
                   if (user.role === 'teacher') {
-                    availableBatches = availableBatches.filter(b => b.teacher && String(b.teacher._id || b.teacher) === String(user._id));
+                    availableBatches = availableBatches.filter(b => 
+                      (Array.isArray(b.teachers) && b.teachers.some(t => String(t._id || t) === String(user._id))) ||
+                      (b.teacher && String(b.teacher._id || b.teacher) === String(user._id))
+                    );
                   } else if (user.role === 'student') {
                     availableBatches = availableBatches.filter(b => {
                       const studentIds = (b.students || []).map(s => String(s._id || s));
@@ -5762,17 +5727,24 @@ const Dashboard = () => {
                                   <colgroup>
                                     <col style={{ width: '80px' }} />
                                     <col style={{ width: '140px' }} />
-                                    <col style={{ width: '150px' }} />
-                                    <col style={{ width: '110px' }} />
-                                    <col style={{ width: '80px' }} />
-                                    <col style={{ width: '80px' }} />
-                                    <col style={{ width: '80px' }} />
+                                    <col style={{ width: '160px' }} />
                                     <col style={{ width: '90px' }} />
+                                    <col style={{ width: '90px' }} />
+                                    <col style={{ width: '90px' }} />
+                                    <col style={{ width: '100px' }} />
                                   </colgroup>
                                   <thead>
                                     <tr style={{ background: 'rgba(34,197,94,0.07)', borderBottom: '1px solid var(--border-color)' }}>
-                                      {['Lecture #', 'Date', 'Teacher', 'Teacher Present', 'Present', 'Absent', 'Late', 'Turnout %'].map(h => (
-                                        <th key={h} style={{ padding: '11px 14px', fontWeight: 800, color: 'var(--text-muted)', fontSize: '0.71rem', textTransform: 'uppercase', letterSpacing: '0.5px', whiteSpace: 'nowrap' }}>{h}</th>
+                                      {[
+                                        { label: 'Lecture #', align: 'center' },
+                                        { label: 'Date', align: 'left' },
+                                        { label: 'Teacher', align: 'left' },
+                                        { label: 'Present', align: 'center' },
+                                        { label: 'Absent', align: 'center' },
+                                        { label: 'Late', align: 'center' },
+                                        { label: 'Turnout %', align: 'center' },
+                                      ].map(h => (
+                                        <th key={h.label} style={{ padding: '11px 14px', fontWeight: 800, color: 'var(--text-muted)', fontSize: '0.71rem', textTransform: 'uppercase', letterSpacing: '0.5px', whiteSpace: 'nowrap', textAlign: h.align }}>{h.label}</th>
                                       ))}
                                     </tr>
                                   </thead>
@@ -5783,7 +5755,6 @@ const Dashboard = () => {
                                       const late = log.records?.filter(r => r.status === 'Late').length || 0;
                                       const total = log.records?.length || 0;
                                       const turnout = total > 0 ? Math.round((present / total) * 100) : 0;
-                                      const tPresent = log.teacherStatus === 'Present' || (!log.teacherStatus && log.markedBy);
                                       const dateStr = log.date ? new Date(log.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : '—';
                                       const isExpanded = atExpandedRow === log._id;
 
@@ -5801,11 +5772,6 @@ const Dashboard = () => {
                                             <td style={{ padding: '11px 14px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontSize: '0.82rem', color: 'var(--text-main)', fontWeight: 700 }}>
                                               {log.markedBy?.name || atBatch.teacher?.name || 'N/A'}
                                             </td>
-                                            <td style={{ padding: '11px 14px', whiteSpace: 'nowrap' }}>
-                                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 10px', borderRadius: 'var(--radius-full)', fontSize: '0.72rem', fontWeight: 800, background: tPresent ? 'rgba(34,197,94,0.12)' : 'rgba(239,68,68,0.12)', color: tPresent ? '#22C55E' : '#EF4444', border: tPresent ? '1px solid rgba(34,197,94,0.3)' : '1px solid rgba(239,68,68,0.3)' }}>
-                                                {tPresent ? '✓ Present' : '✗ Absent'}
-                                              </span>
-                                            </td>
                                             <td style={{ padding: '11px 14px', textAlign: 'center', fontWeight: 800, color: '#22C55E', fontSize: '0.9rem' }}>{present}</td>
                                             <td style={{ padding: '11px 14px', textAlign: 'center', fontWeight: 800, color: '#EF4444', fontSize: '0.9rem' }}>{absent}</td>
                                             <td style={{ padding: '11px 14px', textAlign: 'center', fontWeight: 800, color: '#EAB308', fontSize: '0.9rem' }}>{late}</td>
@@ -5816,7 +5782,7 @@ const Dashboard = () => {
                                           {/* Expanded student roster */}
                                           {isExpanded && log.records && log.records.length > 0 && (
                                             <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
-                                              <td colSpan={8} style={{ padding: '0 14px 14px 40px', background: 'rgba(34,197,94,0.03)' }}>
+                                              <td colSpan={7} style={{ padding: '0 14px 14px 40px', background: 'rgba(34,197,94,0.03)' }}>
                                                 <div style={{ fontSize: '0.72rem', fontWeight: 800, textTransform: 'uppercase', color: 'var(--text-muted)', marginBottom: '10px', letterSpacing: '0.5px' }}>
                                                   Student Roster — Lecture #{log.lectureNumber || idx + 1}
                                                 </div>
@@ -7636,18 +7602,46 @@ const Dashboard = () => {
                   </div>
 
                   <div>
-                    <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '4px' }}>Select Assigned Instructor *</label>
-                    <select 
-                      required 
-                      value={typeof batchForm.teacher === 'object' ? (batchForm.teacher?._id || '') : (batchForm.teacher || '')} 
-                      onChange={e => setBatchForm({ ...batchForm, teacher: e.target.value })}
-                      style={{ width: '100%', padding: '12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.9)', color: 'var(--text-main)', outline: 'none' }}
-                    >
-                      <option value="">-- Choose Instructor --</option>
-                      {(users || []).filter(u => u.role === 'teacher' || u.role === 'admin').map(t => (
-                        <option key={t._id} value={t._id}>{t.name} ({t.email})</option>
-                      ))}
-                    </select>
+                    <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '6px' }}>
+                      Assign Instructors (Select one or more teachers) *
+                    </label>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '180px', overflowY: 'auto', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)', padding: '10px', background: 'rgba(7,10,19,0.95)' }}>
+                      {(users || []).filter(u => u.role === 'teacher' || u.role === 'admin').map(t => {
+                        const currentTeachers = batchForm.teachers || (batchForm.teacher ? [typeof batchForm.teacher === 'object' ? String(batchForm.teacher._id) : String(batchForm.teacher)] : []);
+                        const isSelected = currentTeachers.includes(String(t._id));
+                        return (
+                          <label key={t._id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', borderRadius: 'var(--radius-sm)', background: isSelected ? 'rgba(34, 197, 94, 0.12)' : 'rgba(255,255,255,0.02)', border: isSelected ? '1px solid rgba(34, 197, 94, 0.3)' : '1px solid transparent', cursor: 'pointer', userSelect: 'none' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                              <input 
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={(e) => {
+                                  let updated = [...currentTeachers];
+                                  const tId = String(t._id);
+                                  if (e.target.checked) {
+                                    if (!updated.includes(tId)) updated.push(tId);
+                                  } else {
+                                    updated = updated.filter(id => id !== tId);
+                                  }
+                                  setBatchForm({
+                                    ...batchForm,
+                                    teachers: updated,
+                                    teacher: updated[0] || ''
+                                  });
+                                }}
+                                style={{ width: '16px', height: '16px', cursor: 'pointer' }}
+                              />
+                              <span style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--text-main)' }}>{t.name} <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>({t.email})</span></span>
+                            </div>
+                            {isSelected && (
+                              <span style={{ fontSize: '0.72rem', background: 'rgba(34, 197, 94, 0.2)', color: 'var(--secondary-color)', padding: '2px 8px', borderRadius: 'var(--radius-full)', fontWeight: 700 }}>
+                                {currentTeachers[0] === String(t._id) ? 'Primary Instructor' : 'Co-Instructor'}
+                              </span>
+                            )}
+                          </label>
+                        );
+                      })}
+                    </div>
                   </div>
 
                   {/* Calendar & Clock Input Pickers Grid */}
@@ -7825,9 +7819,9 @@ const Dashboard = () => {
                   </button>
                   <button 
                     onClick={() => setBatchModalStep(4)}
-                    disabled={!batchForm.name || !(typeof batchForm.teacher === 'object' ? batchForm.teacher?._id : batchForm.teacher)}
+                    disabled={!batchForm.name || !((Array.isArray(batchForm.teachers) && batchForm.teachers.length > 0) || batchForm.teacher)}
                     className="btn btn-cta"
-                    style={{ padding: '12px 24px', fontWeight: 800, opacity: (!batchForm.name || !(typeof batchForm.teacher === 'object' ? batchForm.teacher?._id : batchForm.teacher)) ? 0.5 : 1 }}
+                    style={{ padding: '12px 24px', fontWeight: 800, opacity: (!batchForm.name || !((Array.isArray(batchForm.teachers) && batchForm.teachers.length > 0) || batchForm.teacher)) ? 0.5 : 1 }}
                   >
                     Next: Review & Publish →
                   </button>
@@ -7859,9 +7853,15 @@ const Dashboard = () => {
                   </div>
 
                   <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid rgba(255,255,255,0.05)', paddingTop: '10px' }}>
-                    <span style={{ color: 'var(--text-muted)' }}>Assigned Instructor:</span>
+                    <span style={{ color: 'var(--text-muted)' }}>Assigned Instructor(s):</span>
                     <strong style={{ color: 'var(--text-main)' }}>
-                      {(users || []).find(u => String(u._id) === String(typeof batchForm.teacher === 'object' ? batchForm.teacher?._id : batchForm.teacher))?.name || (typeof batchForm.teacher === 'object' ? batchForm.teacher?.name : 'Chosen Instructor')}
+                      {(() => {
+                        const selectedIds = (Array.isArray(batchForm.teachers) && batchForm.teachers.length > 0)
+                          ? batchForm.teachers
+                          : (batchForm.teacher ? [typeof batchForm.teacher === 'object' ? batchForm.teacher._id : batchForm.teacher] : []);
+                        const names = selectedIds.map(id => (users || []).find(u => String(u._id) === String(id))?.name).filter(Boolean);
+                        return names.length > 0 ? names.join(', ') : 'Chosen Instructor';
+                      })()}
                     </strong>
                   </div>
 

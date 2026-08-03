@@ -19,6 +19,7 @@ import Dashboard from './pages/Dashboard';
 import ParentDashboard from './pages/ParentDashboard';
 import FreeModules from './pages/FreeModules';
 import TakeTest from './pages/TakeTest';
+import Contact from './pages/Contact';
 
 function App() {
   return (
@@ -38,6 +39,7 @@ function App() {
           <Route path="/free-modules" element={<FreeModules />} />
           <Route path="/take-test/:testType" element={<TakeTest />} />
           <Route path="/courses/:id" element={<CourseDetails />} />
+          <Route path="/contact" element={<Contact />} />
           <Route path="/success" element={<Success />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Navigate to="/login" replace />} />

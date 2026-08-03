@@ -47,6 +47,7 @@ app.use('/api/attendance', require('./routes/attendanceRoutes'));
 app.use('/api/announcements', require('./routes/announcementRoutes'));
 app.use('/api/materials', require('./routes/materialRoutes'));
 app.use('/api/payouts', require('./routes/payoutRoutes'));
+app.use('/api/contact', require('./routes/contactRoutes'));
 
 // Root path handler
 app.get('/', (req, res) => {

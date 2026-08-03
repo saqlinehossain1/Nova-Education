@@ -1,5 +1,17 @@
 const Batch = require('../models/Batch');
 
+// Helper function: Check if a user ID is an assigned instructor for a batch
+const isTeacherAssigned = (batch, userId) => {
+  if (!batch || !userId) return false;
+  const uId = userId.toString();
+  const primaryId = (batch.teacher?._id || batch.teacher)?.toString();
+  if (primaryId && primaryId === uId) return true;
+  if (Array.isArray(batch.teachers)) {
+    return batch.teachers.some(t => (t._id || t).toString() === uId);
+  }
+  return false;
+};
+
 // @desc    Get batches (Role-filtered)
 // @route   GET /api/batches
 // @access  Private
@@ -7,14 +19,20 @@ const getBatches = async (req, res) => {
   try {
     let query = {};
     if (req.user.role === 'teacher') {
-      query = { teacher: req.user._id };
+      query = {
+        $or: [
+          { teachers: req.user._id },
+          { teacher: req.user._id }
+        ]
+      };
     } else if (req.user.role === 'student') {
       query = { students: req.user._id };
     }
 
     const batches = await Batch.find(query)
       .populate('course', 'title price duration')
-      .populate('teacher', 'name email phoneNumber')
+      .populate('teachers', 'name email phoneNumber role profileImage')
+      .populate('teacher', 'name email phoneNumber role profileImage')
       .populate('students', 'name email rollNumber phoneNumber');
 
     res.json(batches);
@@ -28,12 +46,19 @@ const getBatches = async (req, res) => {
 // @access  Private/Admin
 const createBatch = async (req, res) => {
   try {
-    const { name, course, teacher, students, schedule, liveClassUrl } = req.body;
+    const { name, course, teacher, teachers, students, schedule, liveClassUrl } = req.body;
+
+    const teacherList = (teachers && Array.isArray(teachers) && teachers.length > 0)
+      ? teachers
+      : (teacher ? [teacher] : []);
+
+    const primaryTeacher = teacherList.length > 0 ? teacherList[0] : (teacher || null);
 
     const batch = await Batch.create({
       name,
       course,
-      teacher,
+      teachers: teacherList,
+      teacher: primaryTeacher,
       students: students || [],
       schedule,
       liveClassUrl
@@ -41,7 +66,8 @@ const createBatch = async (req, res) => {
 
     const populated = await Batch.findById(batch._id)
       .populate('course')
-      .populate('teacher')
+      .populate('teachers', 'name email phoneNumber role profileImage')
+      .populate('teacher', 'name email phoneNumber role profileImage')
       .populate('students');
 
     res.status(201).json(populated);
@@ -62,27 +88,39 @@ const updateBatch = async (req, res) => {
 
     // Teacher authorization check
     if (req.user.role === 'teacher') {
-      const assignedTeacherId = batch.teacher?._id || batch.teacher;
-      if (assignedTeacherId && assignedTeacherId.toString() !== req.user._id.toString()) {
+      if (!isTeacherAssigned(batch, req.user._id)) {
         return res.status(403).json({ message: 'Not authorized to update this batch' });
       }
     }
 
-    const { name, teacher, students, schedule, liveClassUrl, currentLectureNumber, currentLectureTopic, isActive } = req.body;
-    if (name && req.user.role === 'admin') batch.name = name;
-    if (teacher && req.user.role === 'admin') batch.teacher = teacher;
-    if (students && req.user.role === 'admin') batch.students = students;
-    if (schedule && req.user.role === 'admin') batch.schedule = schedule;
+    const { name, teacher, teachers, students, schedule, liveClassUrl, currentLectureNumber, currentLectureTopic, isActive } = req.body;
+    
+    if (req.user.role === 'admin') {
+      if (name) batch.name = name;
+      if (teachers && Array.isArray(teachers)) {
+        batch.teachers = teachers;
+        if (teachers.length > 0) batch.teacher = teachers[0];
+      } else if (teacher) {
+        batch.teacher = teacher;
+        if (!batch.teachers || batch.teachers.length === 0) {
+          batch.teachers = [teacher];
+        }
+      }
+      if (students) batch.students = students;
+      if (schedule) batch.schedule = schedule;
+      if (isActive !== undefined) batch.isActive = isActive;
+    }
+
     if (liveClassUrl !== undefined) batch.liveClassUrl = liveClassUrl;
     if (currentLectureNumber !== undefined) batch.currentLectureNumber = currentLectureNumber;
     if (currentLectureTopic !== undefined) batch.currentLectureTopic = currentLectureTopic;
-    if (isActive !== undefined && req.user.role === 'admin') batch.isActive = isActive;
 
     await batch.save();
 
     const updated = await Batch.findById(batch._id)
       .populate('course')
-      .populate('teacher')
+      .populate('teachers', 'name email phoneNumber role profileImage')
+      .populate('teacher', 'name email phoneNumber role profileImage')
       .populate('students');
 
     res.json(updated);
@@ -132,7 +170,7 @@ const getBatchReport = async (req, res) => {
         return res.status(403).json({ message: 'Not authorized to access this batch report' });
       }
     } else if (req.user.role === 'teacher') {
-      if (batch.teacher && batch.teacher._id.toString() !== req.user._id.toString()) {
+      if (!isTeacherAssigned(batch, req.user._id)) {
         return res.status(403).json({ message: 'Not authorized to access this batch report' });
       }
     }
@@ -296,8 +334,7 @@ const startBatchClass = async (req, res) => {
     }
 
     if (req.user.role === 'teacher') {
-      const assignedTeacherId = batch.teacher?._id || batch.teacher;
-      if (assignedTeacherId && assignedTeacherId.toString() !== req.user._id.toString()) {
+      if (!isTeacherAssigned(batch, req.user._id)) {
         return res.status(403).json({ message: 'Not authorized to manage this batch' });
       }
     }
@@ -311,50 +348,71 @@ const startBatchClass = async (req, res) => {
     const targetTopic = currentLectureTopic !== undefined ? currentLectureTopic : (batch.currentLectureTopic || '');
     const activeUrl = liveClassUrl || batch.liveClassUrl || 'https://meet.google.com/nova-class';
 
-    // Create session log entry
-    const sessionLog = await SessionLog.create({
-      batch: batch._id,
-      course: batch.course,
-      teacher: batch.teacher?._id || batch.teacher,
-      lectureNumber: targetLectureNum,
-      topic: targetTopic,
-      startTime: now,
-      status: 'Live',
-      liveClassUrl: activeUrl,
-      dayOfWeek,
-      scheduledTime: batch.schedule
-    });
-
-    // Auto-initialize bound Attendance record for this live lecture
     const Attendance = require('../models/Attendance');
-    const enrolledStudentIds = (batch.students || []).map(s => s._id ? s._id : s);
-    const initialRecords = enrolledStudentIds.map(stId => ({
-      student: stId,
-      status: 'Present'
-    }));
+    let sessionLog = null;
 
-    await Attendance.create({
-      batch: batch._id,
-      sessionLog: sessionLog._id,
-      lectureNumber: targetLectureNum,
-      topic: targetTopic,
-      date: now,
-      markedBy: req.user._id,
-      teacherStatus: 'Present',
-      records: initialRecords
-    });
+    if (batch.classStatus === 'Live' && batch.currentSessionLog) {
+      // CLASS IS ALREADY LIVE: Update link & topic without resetting timer or creating duplicate logs!
+      sessionLog = await SessionLog.findById(batch.currentSessionLog);
+      if (sessionLog) {
+        sessionLog.liveClassUrl = activeUrl;
+        sessionLog.topic = targetTopic;
+        sessionLog.lectureNumber = targetLectureNum;
+        await sessionLog.save();
+      }
+
+      const attendanceRecord = await Attendance.findOne({ sessionLog: batch.currentSessionLog });
+      if (attendanceRecord) {
+        attendanceRecord.topic = targetTopic;
+        attendanceRecord.lectureNumber = targetLectureNum;
+        await attendanceRecord.save();
+      }
+    } else {
+      // FRESH CLASS START: Create session log & initialize active session timer
+      sessionLog = await SessionLog.create({
+        batch: batch._id,
+        course: batch.course,
+        teacher: req.user._id,
+        lectureNumber: targetLectureNum,
+        topic: targetTopic,
+        startTime: now,
+        status: 'Live',
+        liveClassUrl: activeUrl,
+        dayOfWeek,
+        scheduledTime: batch.schedule
+      });
+
+      const enrolledStudentIds = (batch.students || []).map(s => s._id ? s._id : s);
+      const initialRecords = enrolledStudentIds.map(stId => ({
+        student: stId,
+        status: 'Present'
+      }));
+
+      await Attendance.create({
+        batch: batch._id,
+        sessionLog: sessionLog._id,
+        lectureNumber: targetLectureNum,
+        topic: targetTopic,
+        date: now,
+        markedBy: req.user._id,
+        teacherStatus: 'Present',
+        records: initialRecords
+      });
+
+      batch.activeSessionStartTime = now;
+      batch.currentSessionLog = sessionLog._id;
+    }
 
     batch.liveClassUrl = activeUrl;
     batch.currentLectureNumber = targetLectureNum;
     batch.currentLectureTopic = targetTopic;
     batch.classStatus = 'Live';
-    batch.activeSessionStartTime = now;
-    batch.currentSessionLog = sessionLog._id;
 
     await batch.save();
 
     const updated = await Batch.findById(batch._id)
       .populate('course')
+      .populate('teachers')
       .populate('teacher')
       .populate({
         path: 'students',
@@ -382,8 +440,7 @@ const endBatchClass = async (req, res) => {
     }
 
     if (req.user.role === 'teacher') {
-      const assignedTeacherId = batch.teacher?._id || batch.teacher;
-      if (assignedTeacherId && assignedTeacherId.toString() !== req.user._id.toString()) {
+      if (!isTeacherAssigned(batch, req.user._id)) {
         return res.status(403).json({ message: 'Not authorized to manage this batch' });
       }
     }
@@ -402,6 +459,12 @@ const endBatchClass = async (req, res) => {
     const startTime = sessionLog?.startTime || batch.activeSessionStartTime || new Date(Date.now() - 30 * 60000);
     const durationMs = endTime.getTime() - new Date(startTime).getTime();
     const durationMinutes = Math.max(1, Math.round(durationMs / 60000));
+
+    // Automated Teacher Attendance Rule:
+    // If duration < 90 minutes (1 hr 30 mins) -> Teacher is marked 'Absent'
+    // If duration >= 90 minutes (1 hr 30 mins) -> Teacher is marked 'Present'
+    const autoTeacherStatus = durationMinutes >= 90 ? 'Present' : 'Absent';
+    const finalTeacherStatus = teacherStatus || autoTeacherStatus;
 
     if (sessionLog) {
       sessionLog.endTime = endTime;
@@ -426,7 +489,7 @@ const endBatchClass = async (req, res) => {
       if (records && Array.isArray(records) && records.length > 0) {
         attendanceRecord.records = records;
       }
-      if (teacherStatus) attendanceRecord.teacherStatus = teacherStatus;
+      attendanceRecord.teacherStatus = finalTeacherStatus;
       attendanceRecord.date = endTime;
       await attendanceRecord.save();
     } else {
@@ -442,7 +505,7 @@ const endBatchClass = async (req, res) => {
         topic: completedTopic,
         date: endTime,
         markedBy: req.user._id,
-        teacherStatus: teacherStatus || 'Present',
+        teacherStatus: finalTeacherStatus,
         records: finalRecords
       });
     }

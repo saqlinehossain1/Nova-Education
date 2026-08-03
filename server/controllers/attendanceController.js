@@ -5,34 +5,43 @@ const Attendance = require('../models/Attendance');
 // @access  Private/Teacher/Admin
 const markAttendance = async (req, res) => {
   try {
-    const { attendanceId, batch, date, records, teacherStatus } = req.body;
+    const { attendanceId, sessionLog, batch, date, records, teacherStatus } = req.body;
+    const Batch = require('../models/Batch');
 
     let attendance;
     if (attendanceId) {
       attendance = await Attendance.findById(attendanceId);
-      if (attendance) {
-        if (records) attendance.records = records;
-        if (teacherStatus) attendance.teacherStatus = teacherStatus;
-        if (date) attendance.date = date;
-        await attendance.save();
-      }
+    } else if (sessionLog) {
+      attendance = await Attendance.findOne({ sessionLog });
     }
 
-    if (!attendance) {
+    if (attendance) {
+      if (records && Array.isArray(records)) attendance.records = records;
+      if (teacherStatus) attendance.teacherStatus = teacherStatus;
+      if (date) attendance.date = date;
+      await attendance.save();
+    } else {
+      const targetBatch = await Batch.findById(batch);
+      const lectureNum = targetBatch?.currentLectureNumber || 1;
       attendance = await Attendance.create({
         batch,
+        sessionLog: sessionLog || null,
+        lectureNumber: lectureNum,
         date: date || new Date(),
         markedBy: req.user._id,
         teacherStatus: teacherStatus || 'Present',
-        records
+        records: records || []
       });
     }
 
     const populated = await Attendance.findById(attendance._id)
       .populate({
         path: 'batch',
-        select: 'name totalClasses teacher',
-        populate: { path: 'teacher', select: 'name email profileImage' }
+        select: 'name totalClasses teacher teachers',
+        populate: [
+          { path: 'teacher', select: 'name email profileImage' },
+          { path: 'teachers', select: 'name email profileImage' }
+        ]
       })
       .populate('records.student', 'name email rollNumber');
 
@@ -92,10 +101,11 @@ const getAllAttendanceReports = async (req, res) => {
     const logs = await Attendance.find({})
       .populate({
         path: 'batch',
-        select: 'name course teacher schedule totalClasses students',
+        select: 'name course teacher teachers schedule totalClasses students',
         populate: [
           { path: 'course', select: 'title price lecturesCount' },
           { path: 'teacher', select: 'name email profileImage' },
+          { path: 'teachers', select: 'name email profileImage' },
           { path: 'students', select: 'name email rollNumber phoneNumber college' }
         ]
       })

@@ -454,9 +454,35 @@
         padding: 12px !important;
     }
 
-    /* ---- Stat cards single col ---- */
+    /* ---- Stat cards 2-col compact on mobile ---- */
     .stat-cards-grid-4 {
-        grid-template-columns: 1fr !important;
+        grid-template-columns: repeat(2, 1fr) !important;
+        gap: 10px !important;
+    }
+
+    .stat-widget-card {
+        padding: 12px 10px !important;
+        border-radius: var(--radius-lg) !important;
+    }
+
+    .stat-widget-card .stat-icon-badge {
+        width: 30px !important;
+        height: 30px !important;
+        margin-bottom: 6px !important;
+    }
+
+    .stat-widget-card .stat-val {
+        font-size: 1.15rem !important;
+        margin-bottom: 2px !important;
+    }
+
+    .stat-widget-card .stat-lbl {
+        font-size: 0.68rem !important;
+    }
+
+    .stat-widget-card .stat-trend {
+        font-size: 0.65rem !important;
+        margin-top: 4px !important;
     }
 
     /* ---- Sidebar tabs ---- */
@@ -520,9 +546,10 @@
         border-radius: var(--radius-md) !important;
     }
 
-    /* Single-col stat cards */
+    /* Maintain 2-col stat cards grid on ultra-small mobile */
     .stat-cards-grid-4 {
-        grid-template-columns: 1fr !important;
+        grid-template-columns: repeat(2, 1fr) !important;
+        gap: 8px !important;
     }
 
     /* Any 2-col inline grid → 1 col via CSS overrides */
@@ -618,3 +645,99 @@
     50% { transform: translateY(-8px); }
     100% { transform: translateY(0px); }
 }
+
+/* ============================================================
+   CONTACT PAGE RESPONSIVE & HEADER CLEARANCE
+   ============================================================ */
+.contact-hero {
+    padding-top: 120px !important;
+    padding-bottom: 40px !important;
+}
+
+@media (max-width: 900px) {
+    .contact-hero {
+        padding-top: 110px !important;
+        padding-bottom: 30px !important;
+        padding-left: 16px !important;
+        padding-right: 16px !important;
+    }
+}
+
+@media (max-width: 768px) {
+    .contact-hero {
+        padding-top: 100px !important;
+        padding-bottom: 24px !important;
+    }
+
+    .contact-hero h1 {
+        font-size: 1.85rem !important;
+    }
+
+    .contact-hero p {
+        font-size: 0.95rem !important;
+    }
+
+    .contact-page .container {
+        padding-left: 14px !important;
+        padding-right: 14px !important;
+    }
+
+    .whatsapp-community-card {
+        padding: 24px 18px !important;
+    }
+
+    .whatsapp-community-card-actions {
+        width: 100% !important;
+        margin-top: 16px !important;
+    }
+
+    .whatsapp-community-card-actions a,
+    .whatsapp-community-card-actions button {
+        width: 100% !important;
+        justify-content: center !important;
+        padding: 14px 20px !important;
+        font-size: 0.95rem !important;
+    }
+
+    .contact-main-grid {
+        grid-template-columns: 1fr !important;
+        gap: 24px !important;
+    }
+
+    .contact-instruction-box {
+        padding: 20px 16px !important;
+    }
+
+    .contact-instruction-code-bar {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 10px !important;
+    }
+
+    .contact-instruction-code-bar a,
+    .contact-instruction-code-bar button {
+        width: 100% !important;
+        justify-content: center !important;
+    }
+}
+
+@media (max-width: 480px) {
+    .contact-hero {
+        padding-top: 95px !important;
+        padding-bottom: 20px !important;
+    }
+
+    .contact-hero-badge {
+        font-size: 0.78rem !important;
+        padding: 5px 12px !important;
+    }
+
+    .contact-hero h1 {
+        font-size: 1.55rem !important;
+    }
+
+    .whatsapp-community-card {
+        padding: 20px 14px !important;
+    }
+}
+

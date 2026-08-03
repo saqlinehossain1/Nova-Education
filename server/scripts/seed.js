@@ -244,20 +244,46 @@ const seedDB = async () => {
     });
     console.log('Seeded Admin account: admin@nova.edu');
 
-    // Create Teacher
+    // Create Lead Teacher 1
     const teacher = await User.create({
-      name: 'Teacher User',
+      name: 'Teacher User (Lead Instructor)',
       email: 'teacher@nova.edu',
       password: hashedPassword,
       rawPassword: 'password123',
       role: 'teacher',
       phoneNumber: '01722222222',
-      rollNumber: 'TEACHER',
+      rollNumber: 'TEACHER-1',
       isApproved: true
     });
-    console.log('Seeded Teacher account: teacher@nova.edu');
+    console.log('Seeded Lead Teacher 1 account: teacher@nova.edu');
 
-    // Create Approved Student with dashboard metrics
+    // Create Co-Teacher 2 (Math & Science Specialist)
+    const teacher2 = await User.create({
+      name: 'Dr. Tanvir Ahmed (Math & Science Mentor)',
+      email: 'tanvir@nova.edu',
+      password: hashedPassword,
+      rawPassword: 'password123',
+      role: 'teacher',
+      phoneNumber: '01788888888',
+      rollNumber: 'TEACHER-2',
+      isApproved: true
+    });
+    console.log('Seeded Co-Teacher 2 account: tanvir@nova.edu');
+
+    // Create Co-Teacher 3 (Verbal & IELTS Specialist)
+    const teacher3 = await User.create({
+      name: 'Nusrat Jahan (IELTS & Verbal Specialist)',
+      email: 'nusrat@nova.edu',
+      password: hashedPassword,
+      rawPassword: 'password123',
+      role: 'teacher',
+      phoneNumber: '01799999999',
+      rollNumber: 'TEACHER-3',
+      isApproved: true
+    });
+    console.log('Seeded Co-Teacher 3 account: nusrat@nova.edu');
+
+    // Create Approved Student 1 with dashboard metrics
     const approvedStudent = await User.create({
       name: 'Approved Student',
       email: 'approved@student.edu',
@@ -290,18 +316,18 @@ const seedDB = async () => {
       writingSubmissions: [
         {
           taskTitle: 'IELTS Writing Task 1: Academic Chart Analysis',
-          content: 'The graph shows the consumption of fish and different kinds of meat in a European country between 1979 and 2004. In 1979, beef consumption was the highest, at about 220 grams per person per week. Over the 25-year period, beef consumption declined steadily. In contrast, chicken consumption grew rapidly, overtaking beef in 1989. Fish consumption remained relatively stable but low, around 50 grams.',
+          content: 'The graph shows the consumption of fish and different kinds of meat in a European country between 1979 and 2004.',
           taskType: 'Task 1',
           simulatedScore: 6.5,
-          simulatedFeedback: 'Good structure and clear comparisons. Grammatical errors are minimal. Expand on vocabulary variety to achieve a band 7.0+.',
-          teacherComments: 'Nice work on the introduction. Make sure to highlight key fluctuations in the body paragraph.',
-          submittedAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000) // 3 days ago
+          simulatedFeedback: 'Good structure and clear comparisons.',
+          teacherComments: 'Nice work on the introduction.',
+          submittedAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000)
         }
       ]
     });
-    console.log('Seeded Approved Student account (SSC/HSC): approved@student.edu');
+    console.log('Seeded Approved Student 1 account: approved@student.edu');
 
-    // Create O-Level/A-Level Approved Student
+    // Create O-Level/A-Level Approved Student 2
     const olevelStudent = await User.create({
       name: 'A-Level Student (Zayan Rahman)',
       email: 'alevel@student.edu',
@@ -325,9 +351,35 @@ const seedDB = async () => {
       missedClassesCount: 0,
       followUpStatus: 'No Action'
     });
-    console.log('Seeded A-Level Approved Student account: alevel@student.edu');
+    console.log('Seeded Student 2 account: alevel@student.edu');
 
-    // Create Pending Student (Unapproved student)
+    // Create Approved Student 3
+    const student3 = await User.create({
+      name: 'Rahim Chowdhury',
+      email: 'rahim@student.edu',
+      password: hashedPassword,
+      rawPassword: 'password123',
+      role: 'student',
+      phoneNumber: '01766666666',
+      guardianPhone: '01711334455',
+      whatsappNumber: '01766666666',
+      college: 'Dhaka College',
+      district: 'Dhaka',
+      preferredUniversity: 'BRAC / NSU Admission',
+      rollNumber: 'NOVA-1003',
+      academicCategory: 'SSC/HSC',
+      isApproved: true,
+      enrolledCourses: [admissionMasterId],
+      attendanceScore: 88,
+      weeklyProgress: 78,
+      mockRanking: 5,
+      predictedIeltsBand: 6.0,
+      missedClassesCount: 2,
+      followUpStatus: 'No Action'
+    });
+    console.log('Seeded Student 3 account: rahim@student.edu');
+
+    // Create Pending Student
     const pendingStudent = await User.create({
       name: 'Pending Student',
       email: 'pending@student.edu',
@@ -385,61 +437,137 @@ const seedDB = async () => {
     });
     console.log('Seeded corresponding database enrollments for students.');
 
-    // Seed Batches
+    // Seed Multi-Teacher Batches
     const Batch = require('../models/Batch');
     const Attendance = require('../models/Attendance');
     const Announcement = require('../models/Announcement');
     const StudyMaterial = require('../models/StudyMaterial');
+    const SessionLog = require('../models/SessionLog');
     const TeacherPayout = require('../models/TeacherPayout');
 
     await Batch.deleteMany({});
     await Attendance.deleteMany({});
     await Announcement.deleteMany({});
     await StudyMaterial.deleteMany({});
+    await SessionLog.deleteMany({});
     await TeacherPayout.deleteMany({});
 
+    // Batch 1: IELTS Regular (Teachers: Teacher User & Nusrat Jahan)
     const ieltsBatch = await Batch.create({
       name: 'IELTS Regular - Batch 01',
       course: ieltsRegCourseId,
+      teachers: [teacher._id, teacher3._id],
       teacher: teacher._id,
-      students: [approvedStudent._id],
+      students: [approvedStudent._id, olevelStudent._id],
       schedule: 'Sat / Mon / Wed @ 8:00 PM',
       liveClassUrl: 'https://zoom.us/j/novaieltsbatch01',
-      isActive: true
+      isActive: true,
+      currentLectureNumber: 3,
+      currentLectureTopic: 'IELTS Speaking Part 2 Mastery & Fluency'
     });
 
+    // Batch 2: Private University Admission (Teachers: Teacher User & Dr. Tanvir Ahmed)
     const uniBatch = await Batch.create({
-      name: 'Private University Master - Batch 01',
+      name: 'Private University Admission - Batch 01',
       course: admissionMasterId,
+      teachers: [teacher._id, teacher2._id],
       teacher: teacher._id,
-      students: [approvedStudent._id],
+      students: [approvedStudent._id, student3._id],
       schedule: 'Sun / Tue / Thu @ 7:00 PM',
       liveClassUrl: 'https://zoom.us/j/novaunibatch01',
-      isActive: true
+      isActive: true,
+      currentLectureNumber: 5,
+      currentLectureTopic: 'NSU & BRAC Math Shortcuts - Algebra & Geometry'
     });
-    console.log('Seeded 2 Batches for Teacher & Approved Student.');
 
-    // Seed Attendance
-    await Attendance.create({
+    console.log('Seeded Multi-Teacher Batches successfully!');
+
+    // Seed Session Logs (Credited to different teachers conducting lectures)
+    const log1 = await SessionLog.create({
+      batch: uniBatch._id,
+      course: admissionMasterId,
+      teacher: teacher._id, // Lead Teacher User
+      lectureNumber: 1,
+      topic: 'Orientation & NSU/BRAC Exam Overview',
+      startTime: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000),
+      endTime: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000 + 90 * 60000),
+      durationMinutes: 90,
+      status: 'Completed',
+      dayOfWeek: 'Sunday'
+    });
+
+    const log2 = await SessionLog.create({
+      batch: uniBatch._id,
+      course: admissionMasterId,
+      teacher: teacher2._id, // Co-Instructor Dr. Tanvir Ahmed
+      lectureNumber: 2,
+      topic: 'Advanced Mathematics: Quadratic Equations & Functions',
+      startTime: new Date(Date.now() - 4 * 24 * 60 * 60 * 1000),
+      endTime: new Date(Date.now() - 4 * 24 * 60 * 60 * 1000 + 105 * 60000),
+      durationMinutes: 105,
+      status: 'Completed',
+      dayOfWeek: 'Tuesday'
+    });
+
+    const log3 = await SessionLog.create({
       batch: ieltsBatch._id,
-      date: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
+      course: ieltsRegCourseId,
+      teacher: teacher3._id, // Co-Instructor Nusrat Jahan
+      lectureNumber: 1,
+      topic: 'IELTS Listening & Pronunciation Masterclass',
+      startTime: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000),
+      endTime: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000 + 80 * 60000),
+      durationMinutes: 80,
+      status: 'Completed',
+      dayOfWeek: 'Wednesday'
+    });
+    console.log('Seeded Multi-Teacher Session Logs.');
+
+    // Seed Attendance Records
+    await Attendance.create({
+      batch: uniBatch._id,
+      sessionLog: log1._id,
+      lectureNumber: 1,
+      topic: 'Orientation & NSU/BRAC Exam Overview',
+      date: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000),
       markedBy: teacher._id,
+      teacherStatus: 'Present',
       records: [
-        { student: approvedStudent._id, status: 'Present' }
+        { student: approvedStudent._id, status: 'Present' },
+        { student: student3._id, status: 'Present' }
+      ]
+    });
+
+    await Attendance.create({
+      batch: uniBatch._id,
+      sessionLog: log2._id,
+      lectureNumber: 2,
+      topic: 'Advanced Mathematics: Quadratic Equations & Functions',
+      date: new Date(Date.now() - 4 * 24 * 60 * 60 * 1000),
+      markedBy: teacher2._id, // Marked by Dr. Tanvir
+      teacherStatus: 'Present',
+      records: [
+        { student: approvedStudent._id, status: 'Present' },
+        { student: student3._id, status: 'Late' }
       ]
     });
 
     await Attendance.create({
       batch: ieltsBatch._id,
-      date: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000),
-      markedBy: teacher._id,
+      sessionLog: log3._id,
+      lectureNumber: 1,
+      topic: 'IELTS Listening & Pronunciation Masterclass',
+      date: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000),
+      markedBy: teacher3._id, // Marked by Nusrat Jahan
+      teacherStatus: 'Present',
       records: [
-        { student: approvedStudent._id, status: 'Absent' }
+        { student: approvedStudent._id, status: 'Present' },
+        { student: olevelStudent._id, status: 'Present' }
       ]
     });
     console.log('Seeded Attendance logs.');
 
-    // Seed Announcements
+    // Seed Announcements by multiple instructors
     await Announcement.create({
       title: 'Welcome to IELTS Regular Batch 01!',
       content: 'Live class starting this Saturday at 8:00 PM. Please download your Task 1 essay worksheets from the Study Materials tab.',
@@ -449,17 +577,19 @@ const seedDB = async () => {
     });
 
     await Announcement.create({
-      title: 'Upcoming University Admission Mock Exam Schedule',
-      content: 'All admission bootcamp candidates must complete Mock Test 1 by Friday midnight.',
+      title: 'Math Special Lecture Session by Dr. Tanvir',
+      content: 'Hello Batch 01, Dr. Tanvir will take tomorrow\'s lecture on Geometry Shortcuts. Bring your graph workbooks!',
       targetRole: 'student',
       batch: uniBatch._id,
-      postedBy: admin._id
+      postedBy: teacher2._id
     });
-    console.log('Seeded Announcements.');
+    console.log('Seeded Announcements from multiple teachers.');
 
-    // Seed Study Materials
+    // Seed Study Materials by multiple instructors
     await StudyMaterial.create({
       title: 'IELTS Academic Writing Task 1 Master Worksheet',
+      topic: 'Task 1 Graph Analysis',
+      lectureNumber: 1,
       category: 'PDF Worksheet',
       url: 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf',
       batch: ieltsBatch._id,
@@ -468,14 +598,16 @@ const seedDB = async () => {
     });
 
     await StudyMaterial.create({
-      title: 'IELTS Reading Skimming Strategy - Lecture 01 Recording',
-      category: 'Recorded Class',
-      url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
-      batch: ieltsBatch._id,
-      course: ieltsRegCourseId,
-      uploadedBy: teacher._id
+      title: 'NSU & BRAC Math Formula Cheat Sheet',
+      topic: 'Algebra & Geometry Formulas',
+      lectureNumber: 2,
+      category: 'PDF Worksheet',
+      url: 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf',
+      batch: uniBatch._id,
+      course: admissionMasterId,
+      uploadedBy: teacher2._id
     });
-    console.log('Seeded Study Materials & Lecture Video Archive.');
+    console.log('Seeded Study Materials uploaded by multi-instructors.');
 
     // Seed Teacher Payouts
     await TeacherPayout.create({
@@ -489,7 +621,7 @@ const seedDB = async () => {
     });
 
     await TeacherPayout.create({
-      teacher: teacher._id,
+      teacher: teacher2._id,
       batch: uniBatch._id,
       totalClasses: 8,
       amount: 12000,

@@ -118,6 +118,14 @@ const Navbar = () => {
               Parent Portal
             </NavLink>
 
+            <NavLink
+              to="/contact"
+              className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+              onClick={closeMenu}
+            >
+              Contact
+            </NavLink>
+
             {/* Forum Dropdown */}
             <div className={`nav-dropdown ${forumOpen ? 'expanded' : ''}`}>
               <div

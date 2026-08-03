@@ -2316,3 +2316,18 @@ select.form-input {
     font-weight: 800;
     color: var(--text-main);
 }
+
+/* Hero Live Stats Responsive Grid */
+.hero-live-stats-container {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-top: 28px;
+}
+
+@media (max-width: 992px) {
+  .hero-live-stats-container {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+

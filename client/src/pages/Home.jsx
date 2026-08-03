@@ -3,7 +3,37 @@ import { Link } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import CheckoutModal from '../components/CheckoutModal';
 import { API_BASE_URL, getImageUrl } from '../apiConfig';
-import { Zap, Clock, Layers, GraduationCap, BookOpen, MessageSquare, Globe, Mic, UserCheck, ChevronDown, ChevronUp, Lock, CheckCircle2, ArrowRight } from 'lucide-react';
+import { Zap, Clock, Layers, GraduationCap, BookOpen, MessageSquare, Globe, Mic, UserCheck, ChevronDown, ChevronUp, Lock, CheckCircle2, ArrowRight, Users, TrendingUp } from 'lucide-react';
+
+const RisingCounter = ({ target, suffix = '', duration = 1600 }) => {
+  const [count, setCount] = useState(0);
+
+  useEffect(() => {
+    let startTimestamp = null;
+    let animationFrameId;
+
+    const step = (timestamp) => {
+      if (!startTimestamp) startTimestamp = timestamp;
+      const progress = Math.min((timestamp - startTimestamp) / duration, 1);
+      const easedProgress = 1 - Math.pow(1 - progress, 3);
+      setCount(Math.floor(easedProgress * target));
+
+      if (progress < 1) {
+        animationFrameId = requestAnimationFrame(step);
+      }
+    };
+
+    animationFrameId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(animationFrameId);
+  }, [target, duration]);
+
+  return (
+    <span>
+      {count}
+      {suffix}
+    </span>
+  );
+};
 
 const FAQItem = ({ question, answer }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -77,8 +107,18 @@ const Home = () => {
     return <BookOpen size={40} />;
   };
 
-  const paidCourses = courses.filter(c => c.price > 0);
-  const heroCourse = paidCourses.length > 0 ? paidCourses[0] : courses[0];
+  const safeCourses = Array.isArray(courses) ? courses : [];
+  const paidCourses = safeCourses.filter(c => c && Number(c.price || 0) > 0 && !c.isTestModule);
+
+  // Select the course with the HIGHEST discount percentage to showcase in Hero Panel
+  const sortedByDiscount = [...paidCourses].sort((a, b) => {
+    const discA = Number(a.discountPercent || 0);
+    const discB = Number(b.discountPercent || 0);
+    if (discB !== discA) return discB - discA;
+    return Number(b.price || 0) - Number(a.price || 0);
+  });
+
+  const heroCourse = sortedByDiscount.length > 0 ? sortedByDiscount[0] : (safeCourses[0] || null);
 
   return (
     <>
@@ -99,82 +139,107 @@ const Home = () => {
                 <a href="#catalog" className="btn btn-secondary">
                   <BookOpen size={16} /> Explore Catalog
                 </a>
-                <Link to="/free-modules" className="btn btn-diagnostic">
-                  <Zap size={16} /> Free Diagnostic Modules
+                <Link to="/contact" className="btn btn-cta" style={{ textDecoration: 'none' }}>
+                  <MessageSquare size={16} /> Contact Us Directly
                 </Link>
-                <button 
-                  onClick={() => {
-                    setSelectedCourse(null);
-                    setShowCheckout(true);
-                  }} 
-                  className="btn btn-cta"
-                >
-                  <CheckCircle2 size={16} /> Instant Checkout
-                </button>
               </div>
               
-              <div className="live-stats-banner">
-                <div className="live-stat-box">
-                  <span className="live-stat-num">500+</span>
-                  <span className="live-stat-lbl">Active Students</span>
-                </div>
-                <div className="live-stat-box">
-                  <span className="live-stat-num">94%</span>
-                  <span className="live-stat-lbl">Admission Rate</span>
-                </div>
-                <div className="live-stat-box">
-                  <span className="live-stat-num">24 Hr</span>
-                  <span className="live-stat-lbl">Credential Dispatch</span>
-                </div>
+              <div className="hero-live-stats-container">
+                {[
+                  { target: 500, suffix: '+', label: 'Active Students', icon: <Users size={16} />, color: '#22C55E' },
+                  { target: 94, suffix: '%', label: 'Admission Rate', icon: <TrendingUp size={16} />, color: '#3B82F6' },
+                  { target: 15, suffix: '+', label: 'Varsity Modules', icon: <GraduationCap size={16} />, color: '#A855F7' },
+                  { target: 24, suffix: ' Hr', label: 'Credential Dispatch', icon: <Clock size={16} />, color: '#F59E0B' },
+                ].map((stat, i) => (
+                  <div key={i} className="glass-panel" style={{ padding: '12px 14px', borderRadius: 'var(--radius-lg)', border: '1px solid rgba(255, 255, 255, 0.08)', background: 'rgba(255, 255, 255, 0.025)', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <div style={{ padding: '5px', borderRadius: 'var(--radius-sm)', background: `${stat.color}18`, color: stat.color, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                        {stat.icon}
+                      </div>
+                      <span style={{ fontSize: '1.4rem', fontWeight: 900, color: stat.color, lineHeight: 1, whiteSpace: 'nowrap' }}>
+                        <RisingCounter target={stat.target} suffix={stat.suffix} />
+                      </span>
+                    </div>
+                    <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.4px', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {stat.label}
+                    </span>
+                  </div>
+                ))}
               </div>
             </div>
 
             {/* Floating Card Showcase */}
-            {heroCourse && (
-              <div className="hero-showcase-panel">
-                <div className="floating-checkout-card">
-                  <div className="card-glowing-glow"></div>
-                  <div className="card-header-status">
-                    <div className="pulse-node">
-                      <span className="pulse-dot"></span>
-                      <span>Live Enrollment</span>
+            {heroCourse && (() => {
+              const rawPrice = Number(heroCourse.price || 0);
+              const discPct = Number(heroCourse.discountPercent || 0);
+              const hasDiscount = discPct > 0;
+              const payablePrice = hasDiscount ? Math.round(rawPrice * (1 - discPct / 100)) : rawPrice;
+              const savingsAmount = hasDiscount ? (rawPrice - payablePrice) : 0;
+
+              return (
+                <div className="hero-showcase-panel">
+                  <div className="floating-checkout-card">
+                    <div className="card-glowing-glow"></div>
+                    <div className="card-header-status">
+                      <div className="pulse-node">
+                        <span className="pulse-dot"></span>
+                        <span>Live Enrollment</span>
+                      </div>
+                      <div className="seats-counter" style={{ color: 'var(--cta-color)' }}>
+                        Only <span>{seatsLeft}</span> Seats Left
+                      </div>
                     </div>
-                    <div className="seats-counter" style={{ color: 'var(--cta-color)' }}>
-                      Only <span>{seatsLeft}</span> Seats Left
+
+                    {heroCourse.image && (
+                      <div style={{ width: '100%', height: '140px', borderRadius: 'var(--radius-md)', overflow: 'hidden', marginBottom: '16px', border: '1px solid var(--border-color)' }}>
+                        <img src={heroCourse.image} alt="Course cover" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      </div>
+                    )}
+
+                    <h3 style={{ fontSize: '1.35rem', fontWeight: 800, marginBottom: '12px', lineHeight: 1.3 }}>
+                      {heroCourse.title}
+                    </h3>
+                    <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '20px' }}>
+                      {heroCourse.description}
+                    </p>
+
+                    <div className="price-box" style={{ marginBottom: '24px', textAlign: 'left', padding: '14px 18px', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.02)', position: 'relative' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                        <span style={{ fontSize: '0.72rem', color: 'var(--text-light)', textTransform: 'uppercase', fontWeight: 800, letterSpacing: '0.5px' }}>Enrollment Fee</span>
+                        {hasDiscount && (
+                          <span style={{ background: 'rgba(239, 68, 68, 0.15)', color: '#EF4444', border: '1px solid rgba(239,68,68,0.3)', padding: '2px 9px', borderRadius: 'var(--radius-full)', fontSize: '0.72rem', fontWeight: 900 }}>
+                            🔥 {discPct}% OFF
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: '1.9rem', fontWeight: 900, color: 'var(--secondary-color)' }}>
+                          {payablePrice.toLocaleString()} BDT
+                        </span>
+                        {hasDiscount && (
+                          <span style={{ textDecoration: 'line-through', color: 'var(--text-muted)', fontSize: '1.15rem', fontWeight: 600 }}>
+                            {rawPrice.toLocaleString()} BDT
+                          </span>
+                        )}
+                      </div>
+                      {hasDiscount && (
+                        <div style={{ fontSize: '0.75rem', color: '#22C55E', fontWeight: 800, marginTop: '4px' }}>
+                          🎉 Instant Savings: {savingsAmount.toLocaleString()} BDT
+                        </div>
+                      )}
                     </div>
+
+                    <button 
+                      onClick={() => handleEnrollClick(heroCourse)} 
+                      className="btn btn-cta" 
+                      style={{ width: '100%', borderRadius: 'var(--radius-md)', fontWeight: 700, padding: '14px 0' }}
+                    >
+                      Purchase Course Now
+                    </button>
                   </div>
-
-                  {heroCourse.image && (
-                    <div style={{ width: '100%', height: '140px', borderRadius: 'var(--radius-md)', overflow: 'hidden', marginBottom: '16px', border: '1px solid var(--border-color)' }}>
-                      <img src={heroCourse.image} alt="Course cover" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                    </div>
-                  )}
-
-                  <h3 style={{ fontSize: '1.35rem', fontWeight: 800, marginBottom: '12px', lineHeight: 1.3 }}>
-                    {heroCourse.title}
-                  </h3>
-                  <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '20px' }}>
-                    {heroCourse.description}
-                  </p>
-
-                  <div className="price-box" style={{ marginBottom: '24px', textAlign: 'left', padding: '12px 16px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)' }}>
-                    <div style={{ fontSize: '0.72rem', color: 'var(--text-light)', textTransform: 'uppercase' }}>Enrollment Fee</div>
-                    <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
-                      <span style={{ fontSize: '1.85rem', fontWeight: 900, color: 'var(--secondary-color)' }}>{heroCourse.price} BDT</span>
-                      <span style={{ textDecoration: 'line-through', color: 'var(--text-light)', fontSize: '1.1rem' }}>6,000 BDT</span>
-                    </div>
-                  </div>
-
-                  <button 
-                    onClick={() => handleEnrollClick(heroCourse)} 
-                    className="btn btn-cta" 
-                    style={{ width: '100%', borderRadius: 'var(--radius-md)', fontWeight: 700, padding: '14px 0' }}
-                  >
-                    Purchase Course Now
-                  </button>
                 </div>
-              </div>
-            )}
+              );
+            })()}
           </div>
         </div>
       </section>

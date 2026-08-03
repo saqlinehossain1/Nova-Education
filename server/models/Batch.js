@@ -11,10 +11,14 @@ const batchSchema = new mongoose.Schema({
     ref: 'Course',
     required: true
   },
+  teachers: [{
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  }],
   teacher: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
-    required: true
+    required: false
   },
   students: [{
     type: mongoose.Schema.Types.ObjectId,
@@ -76,4 +80,19 @@ const batchSchema = new mongoose.Schema({
   timestamps: true
 });
 
+// Pre-save hook: Ensure backward compatibility between `teacher` (singular) and `teachers` (plural array)
+batchSchema.pre('save', function (next) {
+  if (Array.isArray(this.teachers) && this.teachers.length > 0) {
+    // If teachers array exists, ensure primary teacher is set to teachers[0] if missing or not in teachers
+    if (!this.teacher || !this.teachers.some(t => t.toString() === this.teacher.toString())) {
+      this.teacher = this.teachers[0];
+    }
+  } else if (this.teacher) {
+    // If single teacher is set but teachers array is empty, populate array
+    this.teachers = [this.teacher];
+  }
+  next();
+});
+
 module.exports = mongoose.model('Batch', batchSchema);
+
