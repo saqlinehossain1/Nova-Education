@@ -427,6 +427,45 @@ const createAdminBySuperadmin = async (req, res) => {
   }
 };
 
+// @desc    Create new Coordinator account (Admin only)
+// @route   POST /api/admin/create-coordinator
+// @access  Private/Admin
+const createCoordinatorByAdmin = async (req, res) => {
+  try {
+    const { name, email, password, phoneNumber } = req.body;
+
+    if (!name || !email) {
+      return res.status(400).json({ message: 'Name and Email are required' });
+    }
+
+    const userExists = await User.findOne({ email });
+    if (userExists) {
+      return res.status(400).json({ message: 'User with this email already exists' });
+    }
+
+    const bcrypt = require('bcryptjs');
+    const salt = await bcrypt.genSalt(10);
+    const hashedPassword = await bcrypt.hash(password || 'coord123', salt);
+
+    const generatedRoll = 'CORD-' + Math.floor(1000 + Math.random() * 9000);
+
+    const coordinator = await User.create({
+      name,
+      email,
+      password: hashedPassword,
+      rawPassword: password || 'coord123',
+      role: 'coordinator',
+      phoneNumber: phoneNumber || '',
+      rollNumber: generatedRoll,
+      isApproved: true
+    });
+
+    res.status(201).json({ message: 'Coordinator account created successfully', coordinator });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
 module.exports = {
   getStats,
   getAllUsers,
@@ -439,5 +478,6 @@ module.exports = {
   deleteUserByAdmin,
   createTeacherByAdmin,
   createStudentByAdmin,
-  createAdminBySuperadmin
+  createAdminBySuperadmin,
+  createCoordinatorByAdmin
 };

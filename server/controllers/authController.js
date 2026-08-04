@@ -85,10 +85,10 @@ const loginUser = async (req, res) => {
     const user = await User.findOne({ email });
 
     if (user && (await bcrypt.compare(password, user.password))) {
-      // Check if student is approved by Admin
-      if (user.role === 'student' && !user.isApproved) {
+      // Check account activation / approval status for students, teachers, and coordinators
+      if (!user.isApproved && user.role !== 'admin') {
         return res.status(403).json({ 
-          message: 'Your account is pending admin approval. Please wait for email/SMS verification.' 
+          message: 'Your account is temporarily deactivated. Please wait for reactivation SMS or email.' 
         });
       }
 

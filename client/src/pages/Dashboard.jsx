@@ -298,6 +298,13 @@ const Dashboard = () => {
     name: '', email: '', password: '', confirmPassword: '', phoneNumber: '', adminPermissions: []
   });
   const [createAdminMsg, setCreateAdminMsg] = useState('');
+
+  // Coordinator Creation Drawer (Admin only)
+  const [isCreateCoordinatorOpen, setIsCreateCoordinatorOpen] = useState(false);
+  const [newCoordinatorForm, setNewCoordinatorForm] = useState({
+    name: '', email: '', password: '', confirmPassword: '', phoneNumber: ''
+  });
+  const [createCoordinatorMsg, setCreateCoordinatorMsg] = useState('');
   
   // Instructor Creation Drawer
   const [isCreateTeacherOpen, setIsCreateTeacherOpen] = useState(false);
@@ -1004,13 +1011,13 @@ const Dashboard = () => {
         fetchSessionLogs()
       ]);
 
-      if (user.role === 'admin') {
+      if (user.role === 'admin' || user.role === 'coordinator') {
         await Promise.all([
           fetchStats(),
           fetchUsers(),
           fetchEnrollments(),
           fetchPendingUsers(),
-          fetchPayouts(),
+          ...(user.role === 'admin' ? [fetchPayouts()] : []),
           fetchAllAttendanceReports()
         ]);
       } else if (user.role === 'teacher') {
@@ -1473,6 +1480,37 @@ const Dashboard = () => {
         setCreateAdminMsg(data.message || 'Failed to create admin');
       }
     } catch (err) { setCreateAdminMsg('Server error creating admin'); }
+  };
+
+  const handleCreateCoordinator = async (e) => {
+    e.preventDefault();
+    if (newCoordinatorForm.password !== newCoordinatorForm.confirmPassword) {
+      setCreateCoordinatorMsg('Passwords do not match');
+      return;
+    }
+    setCreateCoordinatorMsg('Creating coordinator profile...');
+    try {
+      const res = await fetch(`${API_BASE_URL}/admin/create-coordinator`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify(newCoordinatorForm)
+      });
+
+      if (res.ok) {
+        setCreateCoordinatorMsg('Coordinator profile created successfully!');
+        setNewCoordinatorForm({ 
+          name: '', email: '', password: '', confirmPassword: '', phoneNumber: ''
+        });
+        setIsCreateCoordinatorOpen(false);
+        await Promise.all([fetchUsers(), fetchStats()]);
+      } else {
+        const data = await res.json();
+        setCreateCoordinatorMsg(data.message || 'Failed to create coordinator');
+      }
+    } catch (err) { setCreateCoordinatorMsg('Server error creating coordinator'); }
   };
 
   const handleCreateStudent = async (e) => {
@@ -2030,14 +2068,22 @@ const Dashboard = () => {
         { id: 'announcements', label: 'Announcements', icon: <Bell size={18} /> },
         { id: 'profile', label: 'Account Profile', icon: <UserIcon size={18} /> },
       ];
-      if (hasPermission('super_admin')) {
-        items.splice(1, 0, { id: 'admins', label: 'Manage Admins', icon: <Shield size={18} /> });
-      }
-      if (hasPermission('view_financials')) {
+      items.splice(1, 0, { id: 'coordinators', label: 'Coordinators', icon: <Shield size={18} /> });
+      if (user.role === 'admin') {
         const annIndex = items.findIndex(item => item.id === 'announcements');
         items.splice(annIndex, 0, { id: 'payments', label: 'Payouts & bKash', icon: <CreditCard size={18} /> });
       }
+      const profileIdx = items.findIndex(item => item.id === 'profile');
+      items.splice(profileIdx, 0, { id: 'admins', label: 'Admins', icon: <ShieldCheck size={18} /> });
       return items;
+    } else if (user.role === 'coordinator') {
+      return [
+        { id: 'courses', label: 'Courses & Tests', icon: <BookOpen size={18} /> },
+        { id: 'batches', label: 'Batches', icon: <Layers size={18} /> },
+        { id: 'students', label: 'Students List', icon: <Users size={18} /> },
+        { id: 'teachers', label: 'Teachers List', icon: <UserCheck size={18} /> },
+        { id: 'profile', label: 'Account Profile', icon: <UserIcon size={18} /> },
+      ];
     } else if (user.role === 'teacher') {
       return [
         { id: 'batches', label: 'My Batches', icon: <Layers size={18} /> },
@@ -2532,95 +2578,27 @@ const Dashboard = () => {
             })()}
 
             {/* ==========================================
-                1B. ADMINS MANAGEMENT TAB
+                1B. ADMINS DIRECTORY TAB (READ-ONLY)
                ========================================== */}
-            {activeTab === 'admins' && hasPermission('super_admin') && (
+            {activeTab === 'admins' && user.role === 'admin' && (
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '16px' }}>
                   <div>
                     <h3 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0 }}>Admins Directory</h3>
-                    <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', margin: '4px 0 0 0' }}>Manage other administrators and their access permissions.</p>
+                    <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', margin: '4px 0 0 0' }}>Registered system administrators (Read-Only Roster).</p>
                   </div>
-                  <button onClick={() => setIsCreateAdminOpen(true)} className="btn btn-primary" style={{ padding: '10px 18px', fontWeight: 700, fontSize: '0.88rem' }}>
-                    <Shield size={16} /> Add New Admin
-                  </button>
                 </div>
 
-                {isCreateAdminOpen && (
-                  <div style={{
-                    position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh',
-                    background: 'rgba(5, 7, 14, 0.88)', backdropFilter: 'blur(10px)',
-                    zIndex: 2000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px'
-                  }}>
-                    <div className="glass-panel" style={{ width: '100%', maxWidth: '720px', maxHeight: '90vh', overflowY: 'auto', padding: '32px', borderRadius: 'var(--radius-xl)', position: 'relative' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px' }}>
-                        <h4 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <Shield style={{ color: 'var(--secondary-color)' }} /> Create Admin Account
-                        </h4>
-                        <button onClick={() => setIsCreateAdminOpen(false)} style={{ background: 'none', border: 'none', color: 'var(--text-light)', cursor: 'pointer', position: 'absolute', top: '20px', right: '20px' }}>
-                          <X size={24} />
-                        </button>
-                      </div>
-                      
-                      {createAdminMsg && <p style={{ color: 'var(--secondary-color)', fontSize: '0.9rem', marginBottom: '16px', padding: '12px', background: 'rgba(34, 197, 94, 0.1)', border: '1px solid var(--secondary-color)', borderRadius: 'var(--radius-sm)' }}>{createAdminMsg}</p>}
-
-                      <form onSubmit={handleCreateAdmin} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-                        <div style={{ gridColumn: 'span 2' }}>
-                          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '4px' }}>Admin Full Name *</label>
-                          <input type="text" required placeholder="Full Name" value={newAdminForm.name} onChange={e => setNewAdminForm({ ...newAdminForm, name: e.target.value })} style={{ width: '100%', padding: '12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)', outline: 'none' }} />
-                        </div>
-                        <div>
-                          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '4px' }}>Email Address *</label>
-                          <input type="email" required placeholder="admin@nova.edu" value={newAdminForm.email} onChange={e => setNewAdminForm({ ...newAdminForm, email: e.target.value })} style={{ width: '100%', padding: '12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)', outline: 'none' }} />
-                        </div>
-                        <div>
-                          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '4px' }}>Phone Number</label>
-                          <input type="text" placeholder="017..." value={newAdminForm.phoneNumber} onChange={e => setNewAdminForm({ ...newAdminForm, phoneNumber: e.target.value })} style={{ width: '100%', padding: '12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)', outline: 'none' }} />
-                        </div>
-                        <div>
-                          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '4px' }}>Password *</label>
-                          <input type="password" required placeholder="Set Password" value={newAdminForm.password} onChange={e => setNewAdminForm({ ...newAdminForm, password: e.target.value })} style={{ width: '100%', padding: '12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)', outline: 'none' }} />
-                        </div>
-                        <div>
-                          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '4px' }}>Confirm Password *</label>
-                          <input type="password" required placeholder="Confirm Password" value={newAdminForm.confirmPassword} onChange={e => setNewAdminForm({ ...newAdminForm, confirmPassword: e.target.value })} style={{ width: '100%', padding: '12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)', outline: 'none' }} />
-                        </div>
-                        <div style={{ gridColumn: 'span 2' }}>
-                          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '8px' }}>Admin Permissions (RBAC)</label>
-                          <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-                            {['manage_courses', 'manage_students', 'manage_teachers', 'manage_batches', 'view_financials', 'super_admin'].map(perm => (
-                              <label key={perm} style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', cursor: 'pointer', background: 'rgba(255,255,255,0.05)', padding: '6px 12px', borderRadius: 'var(--radius-full)' }}>
-                                <input 
-                                  type="checkbox" 
-                                  checked={newAdminForm.adminPermissions.includes(perm)}
-                                  onChange={(e) => {
-                                    if (e.target.checked) setNewAdminForm({ ...newAdminForm, adminPermissions: [...newAdminForm.adminPermissions, perm] });
-                                    else setNewAdminForm({ ...newAdminForm, adminPermissions: newAdminForm.adminPermissions.filter(p => p !== perm) });
-                                  }} 
-                                />
-                                {perm.replace('_', ' ').toUpperCase()}
-                              </label>
-                            ))}
-                          </div>
-                        </div>
-                        <div style={{ gridColumn: 'span 2', display: 'flex', justifyContent: 'flex-end', marginTop: '16px' }}>
-                          <button type="submit" className="btn btn-cta" style={{ padding: '12px 28px', fontWeight: 800, fontSize: '0.95rem' }}>Save & Create Admin</button>
-                        </div>
-                      </form>
-                    </div>
-                  </div>
-                )}
-
-                <div className="glass-panel" style={{ padding: '28px', borderRadius: 'var(--radius-xl)' }}>
-                  <div style={{ overflowX: 'auto' }}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.9rem' }}>
+                <div className="glass-panel" style={{ padding: '20px', borderRadius: 'var(--radius-xl)' }}>
+                  <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
+                    <table style={{ width: '100%', minWidth: '700px', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.9rem' }}>
                       <thead>
                         <tr style={{ borderBottom: '1px solid var(--border-color)', color: 'var(--text-light)', textTransform: 'uppercase', fontSize: '0.75rem' }}>
-                          <th style={{ padding: '14px 12px' }}>Admin Profile</th>
-                          <th style={{ padding: '14px 12px' }}>Contact Email</th>
-                          <th style={{ padding: '14px 12px' }}>Assigned Access & Permissions</th>
-                          <th style={{ padding: '14px 12px' }}>Account Status</th>
-                          <th style={{ padding: '14px 12px' }}>Actions</th>
+                          <th style={{ padding: '14px 12px', whiteSpace: 'nowrap' }}>Admin Profile</th>
+                          <th style={{ padding: '14px 12px', whiteSpace: 'nowrap' }}>Contact Email</th>
+                          <th style={{ padding: '14px 12px', whiteSpace: 'nowrap' }}>Assigned Access & Permissions</th>
+                          <th style={{ padding: '14px 12px', whiteSpace: 'nowrap' }}>Account Status</th>
+                          <th style={{ padding: '14px 12px', whiteSpace: 'nowrap' }}>Access Control</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -2628,56 +2606,45 @@ const Dashboard = () => {
                           const isSuper = !admin.adminPermissions || admin.adminPermissions.length === 0 || admin.adminPermissions.includes('super_admin');
                           return (
                             <tr key={admin._id} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
-                              <td style={{ padding: '14px 12px' }}>
+                              <td style={{ padding: '14px 12px', whiteSpace: 'nowrap' }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                  <div style={{ width: '38px', height: '38px', borderRadius: '50%', background: 'rgba(59, 130, 246, 0.15)', border: '1px solid var(--primary-color)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--primary-color)' }}>
-                                    <Shield size={18} />
-                                  </div>
+                                  {renderUserAvatar(admin, 38)}
                                   <div>
                                     <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>{admin.name}</div>
                                     <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{admin.phoneNumber || 'No Phone'}</div>
                                   </div>
                                 </div>
                               </td>
-                              <td style={{ padding: '14px 12px', color: 'var(--text-muted)' }}>{admin.email}</td>
-                              <td style={{ padding: '14px 12px' }}>
-                                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                              <td style={{ padding: '14px 12px', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{admin.email}</td>
+                              <td style={{ padding: '14px 12px', whiteSpace: 'nowrap' }}>
+                                <div style={{ display: 'flex', gap: '6px', flexWrap: 'nowrap', alignItems: 'center' }}>
                                   {isSuper ? (
-                                    <span style={{ fontSize: '0.72rem', padding: '4px 10px', background: 'rgba(34, 197, 94, 0.15)', color: 'var(--secondary-color)', border: '1px solid rgba(34, 197, 94, 0.3)', borderRadius: 'var(--radius-full)', fontWeight: 800 }}>
+                                    <span style={{ fontSize: '0.72rem', padding: '4px 10px', background: 'rgba(34, 197, 94, 0.15)', color: 'var(--secondary-color)', border: '1px solid rgba(34, 197, 94, 0.3)', borderRadius: 'var(--radius-full)', fontWeight: 800, whiteSpace: 'nowrap', display: 'inline-block' }}>
                                       SUPER ADMIN (FULL CONTROL)
                                     </span>
                                   ) : (
-                                    admin.adminPermissions.map(p => (
-                                      <span key={p} style={{ fontSize: '0.72rem', padding: '3px 8px', background: 'rgba(255,255,255,0.07)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-sm)', textTransform: 'uppercase', fontWeight: 600 }}>
+                                    (admin.adminPermissions || []).map(p => (
+                                      <span key={p} style={{ fontSize: '0.72rem', padding: '3px 8px', background: 'rgba(255,255,255,0.07)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-sm)', textTransform: 'uppercase', fontWeight: 600, whiteSpace: 'nowrap', display: 'inline-block' }}>
                                         {p.replace('_', ' ')}
                                       </span>
                                     ))
                                   )}
                                 </div>
                               </td>
-                              <td style={{ padding: '14px 12px' }}>
+                              <td style={{ padding: '14px 12px', whiteSpace: 'nowrap' }}>
                                 <span style={{
                                   padding: '4px 10px', borderRadius: 'var(--radius-full)', fontSize: '0.75rem', fontWeight: 800,
                                   background: admin.isApproved ? 'rgba(34, 197, 94, 0.15)' : 'rgba(239, 68, 68, 0.15)',
-                                  color: admin.isApproved ? 'var(--secondary-color)' : '#EF4444'
+                                  color: admin.isApproved ? 'var(--secondary-color)' : '#EF4444',
+                                  whiteSpace: 'nowrap', display: 'inline-block'
                                 }}>
                                   {admin.isApproved ? 'Active' : 'Inactive'}
                                 </span>
                               </td>
-                              <td style={{ padding: '14px 12px' }}>
-                                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                                  <button onClick={() => handleOpenUserModal(admin)} className="action-btn" style={{ padding: '6px 12px', background: 'rgba(255,255,255,0.08)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', color: 'var(--text-main)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 600, fontSize: '0.8rem' }}>
-                                    <Edit size={14} /> Edit
-                                  </button>
-                                  
-                                  {!isSuper ? (
-                                    <button onClick={() => handleDeleteUser(admin._id)} style={{ padding: '6px 10px', fontSize: '0.8rem', background: 'rgba(239, 68, 68, 0.12)', color: '#EF4444', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: 'var(--radius-sm)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 600 }}>
-                                      <Trash2 size={14} /> Delete
-                                    </button>
-                                  ) : (
-                                    <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontStyle: 'italic', paddingLeft: '4px' }}>Protected</span>
-                                  )}
-                                </div>
+                              <td style={{ padding: '14px 12px', whiteSpace: 'nowrap' }}>
+                                <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontStyle: 'italic', padding: '4px 10px', background: 'rgba(255,255,255,0.04)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', whiteSpace: 'nowrap', display: 'inline-block' }}>
+                                  Protected Roster
+                                </span>
                               </td>
                             </tr>
                           );
@@ -2690,9 +2657,140 @@ const Dashboard = () => {
             )}
 
             {/* ==========================================
-                2. ADMIN STUDENTS LIST TAB (WITH SEARCH + CREATE STUDENT BUTTON)
+                1C. COORDINATORS MANAGEMENT TAB
                ========================================== */}
-            {activeTab === 'students' && user.role === 'admin' && (
+            {activeTab === 'coordinators' && user.role === 'admin' && (
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '16px' }}>
+                  <div>
+                    <h3 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0 }}>Coordinators Directory</h3>
+                    <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', margin: '4px 0 0 0' }}>Manage system coordinators and operational permissions.</p>
+                  </div>
+                  <button onClick={() => setIsCreateCoordinatorOpen(true)} className="btn btn-primary" style={{ padding: '10px 18px', fontWeight: 700, fontSize: '0.88rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <UserPlus size={16} /> Add New Coordinator
+                  </button>
+                </div>
+
+                {isCreateCoordinatorOpen && (
+                  <div style={{
+                    position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh',
+                    background: 'rgba(5, 7, 14, 0.88)', backdropFilter: 'blur(10px)',
+                    zIndex: 2000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px'
+                  }}>
+                    <div className="glass-panel" style={{ width: '100%', maxWidth: '640px', maxHeight: '90vh', overflowY: 'auto', padding: '32px', borderRadius: 'var(--radius-xl)', position: 'relative' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px' }}>
+                        <h4 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <Shield style={{ color: 'var(--secondary-color)' }} /> Create Coordinator Profile
+                        </h4>
+                        <button onClick={() => setIsCreateCoordinatorOpen(false)} style={{ background: 'none', border: 'none', color: 'var(--text-light)', cursor: 'pointer', position: 'absolute', top: '20px', right: '20px' }}>
+                          <X size={24} />
+                        </button>
+                      </div>
+
+                      {createCoordinatorMsg && <p style={{ color: 'var(--secondary-color)', fontSize: '0.9rem', marginBottom: '16px', padding: '12px', background: 'rgba(34, 197, 94, 0.1)', border: '1px solid var(--secondary-color)', borderRadius: 'var(--radius-sm)' }}>{createCoordinatorMsg}</p>}
+
+                      <form onSubmit={handleCreateCoordinator} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                        <div style={{ gridColumn: 'span 2' }}>
+                          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '4px' }}>Coordinator Full Name *</label>
+                          <input type="text" required placeholder="Full Name" value={newCoordinatorForm.name} onChange={e => setNewCoordinatorForm({ ...newCoordinatorForm, name: e.target.value })} style={{ width: '100%', padding: '12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)', outline: 'none' }} />
+                        </div>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '4px' }}>Email Address *</label>
+                          <input type="email" required placeholder="coordinator@nova.edu" value={newCoordinatorForm.email} onChange={e => setNewCoordinatorForm({ ...newCoordinatorForm, email: e.target.value })} style={{ width: '100%', padding: '12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)', outline: 'none' }} />
+                        </div>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '4px' }}>Phone Number</label>
+                          <input type="text" placeholder="017..." value={newCoordinatorForm.phoneNumber} onChange={e => setNewCoordinatorForm({ ...newCoordinatorForm, phoneNumber: e.target.value })} style={{ width: '100%', padding: '12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)', outline: 'none' }} />
+                        </div>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '4px' }}>Password *</label>
+                          <input type="password" required placeholder="Set Password" value={newCoordinatorForm.password} onChange={e => setNewCoordinatorForm({ ...newCoordinatorForm, password: e.target.value })} style={{ width: '100%', padding: '12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)', outline: 'none' }} />
+                        </div>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '4px' }}>Confirm Password *</label>
+                          <input type="password" required placeholder="Confirm Password" value={newCoordinatorForm.confirmPassword} onChange={e => setNewCoordinatorForm({ ...newCoordinatorForm, confirmPassword: e.target.value })} style={{ width: '100%', padding: '12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)', outline: 'none' }} />
+                        </div>
+
+                        <div style={{ gridColumn: 'span 2', display: 'flex', justifyContent: 'flex-end', marginTop: '16px' }}>
+                          <button type="submit" className="btn btn-cta" style={{ padding: '12px 28px', fontWeight: 800, fontSize: '0.95rem' }}>Save & Create Coordinator</button>
+                        </div>
+                      </form>
+                    </div>
+                  </div>
+                )}
+
+                <div className="glass-panel" style={{ padding: '20px', borderRadius: 'var(--radius-xl)' }}>
+                  <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
+                    <table style={{ width: '100%', minWidth: '700px', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.9rem' }}>
+                      <thead>
+                        <tr style={{ borderBottom: '1px solid var(--border-color)', color: 'var(--text-light)', textTransform: 'uppercase', fontSize: '0.75rem' }}>
+                          <th style={{ padding: '14px 12px', whiteSpace: 'nowrap' }}>Coordinator Profile</th>
+                          <th style={{ padding: '14px 12px', whiteSpace: 'nowrap' }}>Contact Email</th>
+                          <th style={{ padding: '14px 12px', whiteSpace: 'nowrap' }}>Roll / ID</th>
+                          <th style={{ padding: '14px 12px', whiteSpace: 'nowrap' }}>Account Status</th>
+                          <th style={{ padding: '14px 12px', whiteSpace: 'nowrap' }}>Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {users.filter(u => u.role === 'coordinator').length === 0 ? (
+                          <tr>
+                            <td colSpan="5" style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)' }}>
+                              No coordinator accounts registered yet. Click "+ Add New Coordinator" to create one.
+                            </td>
+                          </tr>
+                        ) : (
+                          users.filter(u => u.role === 'coordinator').map((coord) => (
+                            <tr key={coord._id} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
+                              <td style={{ padding: '14px 12px', whiteSpace: 'nowrap' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                  {renderUserAvatar(coord, 38)}
+                                  <div>
+                                    <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>{coord.name}</div>
+                                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{coord.phoneNumber || 'No Phone'}</div>
+                                  </div>
+                                </div>
+                              </td>
+                              <td style={{ padding: '14px 12px', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{coord.email}</td>
+                              <td style={{ padding: '14px 12px', fontWeight: 600, whiteSpace: 'nowrap' }}>{coord.rollNumber || 'CORD'}</td>
+                              <td style={{ padding: '14px 12px', whiteSpace: 'nowrap' }}>
+                                <span style={{
+                                  padding: '4px 10px', borderRadius: 'var(--radius-full)', fontSize: '0.75rem', fontWeight: 800,
+                                  background: coord.isApproved ? 'rgba(34, 197, 94, 0.15)' : 'rgba(239, 68, 68, 0.15)',
+                                  color: coord.isApproved ? 'var(--secondary-color)' : '#EF4444',
+                                  whiteSpace: 'nowrap', display: 'inline-block'
+                                }}>
+                                  {coord.isApproved ? 'Active' : 'Inactive'}
+                                </span>
+                              </td>
+                              <td style={{ padding: '14px 12px', whiteSpace: 'nowrap' }}>
+                                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                                  <button onClick={() => handleOpenUserModal(coord)} className="action-btn" style={{ padding: '6px 12px', background: 'rgba(255,255,255,0.08)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', color: 'var(--text-main)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 600, fontSize: '0.8rem' }}>
+                                    <Edit size={14} /> Edit
+                                  </button>
+
+                                  <button onClick={() => handleToggleUserStatus(coord._id)} style={{ padding: '6px 10px', fontSize: '0.8rem', background: coord.isApproved ? 'rgba(245, 158, 11, 0.15)' : 'rgba(34, 197, 94, 0.15)', color: coord.isApproved ? 'var(--cta-color)' : 'var(--secondary-color)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-sm)', cursor: 'pointer', fontWeight: 600 }}>
+                                    {coord.isApproved ? 'Deactivate' : 'Activate'}
+                                  </button>
+
+                                  <button onClick={() => handleDeleteUser(coord._id)} style={{ padding: '6px 10px', fontSize: '0.8rem', background: 'rgba(239, 68, 68, 0.12)', color: '#EF4444', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: 'var(--radius-sm)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 600 }}>
+                                    <Trash2 size={14} /> Delete
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ==========================================
+                2. ADMIN / COORDINATOR STUDENTS LIST TAB (WITH SEARCH + CREATE STUDENT BUTTON)
+               ========================================== */}
+            {activeTab === 'students' && (user.role === 'admin' || user.role === 'coordinator') && (
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '16px' }}>
                   <div>
@@ -3060,9 +3158,9 @@ const Dashboard = () => {
             )}
 
             {/* ==========================================
-                3. ADMIN TEACHERS LIST TAB (WITH SEARCH + CREATE TEACHER BUTTON)
+                3. ADMIN / COORDINATOR TEACHERS LIST TAB (WITH SEARCH + CREATE TEACHER BUTTON)
                ========================================== */}
-            {activeTab === 'teachers' && user.role === 'admin' && (
+            {activeTab === 'teachers' && (user.role === 'admin' || user.role === 'coordinator') && (
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '16px' }}>
                   <h3 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0 }}>Instructors & Teachers Directory</h3>
@@ -3290,9 +3388,9 @@ const Dashboard = () => {
             )}
 
             {/* ==========================================
-                4. ADMIN COURSES MANAGEMENT PANEL (2 DISTINCT SEGMENTS)
+                4. COURSES & TESTS MANAGEMENT TAB
                ========================================== */}
-            {activeTab === 'courses' && user.role === 'admin' && (
+            {activeTab === 'courses' && (user.role === 'admin' || user.role === 'coordinator') && (
               <div>
                 {/* 2 Segment Sub-Tabs Bar */}
                 <div style={{ display: 'flex', gap: '12px', marginBottom: '28px', borderBottom: '1px solid var(--border-color)', paddingBottom: '12px' }}>
@@ -3973,7 +4071,7 @@ const Dashboard = () => {
                     </p>
                   </div>
 
-                  {user.role === 'admin' && hasPermission('manage_batches') && (
+                  {(user.role === 'admin' || user.role === 'coordinator') && hasPermission('manage_batches') && (
                     <button 
                       onClick={handleOpenCreateBatchModal}
                       className="btn btn-cta"
@@ -4533,8 +4631,8 @@ const Dashboard = () => {
                                         </div>
                                       )}
 
-                                      {/* Admin Actions Row */}
-                                      {user.role === 'admin' && (
+                                      {/* Admin / Coordinator Actions Row */}
+                                      {(user.role === 'admin' || user.role === 'coordinator') && (
                                         <div style={{ display: 'flex', gap: '10px', borderTop: '1px solid rgba(255, 255, 255, 0.06)', paddingTop: '10px', marginTop: '2px' }}>
                                           <button
                                             onClick={() => handleOpenEditBatchModal(batch)}

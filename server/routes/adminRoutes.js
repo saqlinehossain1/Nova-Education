@@ -2,12 +2,13 @@ const express = require('express');
 const router = express.Router();
 const { 
   getStats, getAllUsers, updateUserRole, getAllEnrollments, getPendingApprovals, approveUser,
-  updateUserByAdmin, toggleUserStatus, deleteUserByAdmin, createTeacherByAdmin, createStudentByAdmin, createAdminBySuperadmin
+  updateUserByAdmin, toggleUserStatus, deleteUserByAdmin, createTeacherByAdmin, createStudentByAdmin, createAdminBySuperadmin,
+  createCoordinatorByAdmin
 } = require('../controllers/adminController');
 const { protect, authorize } = require('../middleware/authMiddleware');
 
 router.use(protect);
-router.use(authorize('admin')); // Restricted to admins only
+router.use(authorize('admin', 'coordinator')); // Restricted to admins & coordinators
 
 router.get('/stats', getStats);
 router.get('/users', getAllUsers);
@@ -18,6 +19,7 @@ router.delete('/users/:id', deleteUserByAdmin);
 router.post('/create-teacher', createTeacherByAdmin);
 router.post('/create-student', createStudentByAdmin);
 router.post('/create-admin', createAdminBySuperadmin);
+router.post('/create-coordinator', createCoordinatorByAdmin);
 router.get('/enrollments', getAllEnrollments);
 router.get('/pending-approvals', getPendingApprovals);
 router.put('/users/:id/approve', approveUser);

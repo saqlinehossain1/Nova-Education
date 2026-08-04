@@ -5,15 +5,15 @@ const { protect, authorize } = require('../middleware/authMiddleware');
 
 router.route('/')
   .get(protect, getBatches)
-  .post(protect, authorize('admin'), createBatch);
+  .post(protect, authorize('admin', 'coordinator'), createBatch);
 
 router.get('/session-logs', protect, getSessionLogs);
 router.get('/:id/report', protect, getBatchReport);
-router.put('/:id/start-class', protect, authorize('admin', 'teacher'), startBatchClass);
-router.put('/:id/end-class', protect, authorize('admin', 'teacher'), endBatchClass);
+router.put('/:id/start-class', protect, authorize('admin', 'teacher', 'coordinator'), startBatchClass);
+router.put('/:id/end-class', protect, authorize('admin', 'teacher', 'coordinator'), endBatchClass);
 
 router.route('/:id')
-  .put(protect, authorize('admin', 'teacher'), updateBatch)
-  .delete(protect, authorize('admin'), deleteBatch);
+  .put(protect, authorize('admin', 'teacher', 'coordinator'), updateBatch)
+  .delete(protect, authorize('admin', 'coordinator'), deleteBatch);
 
 module.exports = router;

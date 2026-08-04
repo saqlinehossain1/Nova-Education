@@ -95,7 +95,7 @@ const updateBatch = async (req, res) => {
 
     const { name, teacher, teachers, students, schedule, liveClassUrl, currentLectureNumber, currentLectureTopic, isActive } = req.body;
     
-    if (req.user.role === 'admin') {
+    if (req.user.role === 'admin' || req.user.role === 'coordinator') {
       if (name) batch.name = name;
       if (teachers && Array.isArray(teachers)) {
         batch.teachers = teachers;

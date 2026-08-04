@@ -26,6 +26,10 @@ const protect = async (req, res, next) => {
         return res.status(401).json({ message: 'Not authorized, user not found' });
       }
 
+      if (!req.user.isApproved && req.user.role !== 'admin') {
+        return res.status(403).json({ message: 'Your account is temporarily deactivated. Please wait for reactivation SMS or email.' });
+      }
+
       return next();
     } catch (error) {
       console.error(error);

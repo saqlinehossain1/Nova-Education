@@ -100,8 +100,8 @@ const deleteMaterial = async (req, res) => {
       return res.status(404).json({ message: 'Study material not found' });
     }
 
-    // Only allow admin or the teacher who uploaded it to delete
-    if (req.user.role !== 'admin' && material.uploadedBy.toString() !== req.user._id.toString()) {
+    // Only allow admin, coordinator, or the teacher who uploaded it to delete
+    if (req.user.role !== 'admin' && req.user.role !== 'coordinator' && material.uploadedBy.toString() !== req.user._id.toString()) {
       return res.status(403).json({ message: 'Not authorized to delete this study material' });
     }
 
@@ -129,7 +129,7 @@ const updateMaterial = async (req, res) => {
     }
 
     // Authorization check
-    if (req.user.role !== 'admin' && material.uploadedBy.toString() !== req.user._id.toString()) {
+    if (req.user.role !== 'admin' && req.user.role !== 'coordinator' && material.uploadedBy.toString() !== req.user._id.toString()) {
       return res.status(403).json({ message: 'Not authorized to update this study material' });
     }
 
