@@ -2,6 +2,7 @@ import React, { useState, useEffect, useContext } from 'react';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import CheckoutModal from '../components/CheckoutModal';
+import { API_BASE_URL } from '../apiConfig';
 import { 
   Clock, 
   CheckCircle2, 
@@ -14,131 +15,85 @@ import {
   Sparkles,
   Award,
   ChevronRight,
-  UserCheck
+  UserCheck,
+  FileText,
+  Loader2
 } from 'lucide-react';
 
 const ieltsQuestions = [
   {
     id: 1,
+    questionType: "mcq",
     section: "Grammar & Structure",
     question: "Select the correct form: 'Neither the instructor nor the students _____ able to access the exam portal yesterday.'",
     options: ["A) was", "B) were", "C) have been", "D) are"],
     correctIndex: 1,
-    explanation: "When using 'neither... nor...', the verb agrees with the subject closest to it ('the students' -> 'were')."
+    explanation: "When using 'neither... nor...', the verb agrees with the subject closest to it ('the students' -> 'were').",
+    maxMarks: 1
   },
   {
     id: 2,
-    section: "Academic Vocabulary",
-    question: "Choose the word closest in meaning to 'SUBSTANTIATE': 'The researcher presented statistical evidence to substantiate her claim.'",
-    options: ["A) Contradict", "B) Validate", "C) Simplify", "D) Ignore"],
+    questionType: "true_false",
+    section: "Reading Logic",
+    question: "Statement: In IELTS Reading, if a passage implies an idea without explicitly confirming it, the correct answer is 'False'.",
+    options: ["True", "False", "Not Given"],
     correctIndex: 1,
-    explanation: "'Substantiate' means to provide evidence to support or prove the truth of something (validate)."
+    explanation: "If the information is not explicitly confirmed or contradicted, the answer is 'Not Given'.",
+    maxMarks: 1
   },
   {
     id: 3,
-    section: "Reading Logic",
-    question: "Read the passage: 'Global urbanization has accelerated, leading to increased pressure on urban infrastructure. However, smart transit solutions have mitigated traffic congestion in tier-one cities.' What is the main idea?",
-    options: [
-      "A) Urbanization has stopped completely.",
-      "B) Traffic congestion cannot be solved.",
-      "C) Smart transit helps manage urban congestion caused by growth.",
-      "D) Tier-one cities refuse to invest in infrastructure."
-    ],
-    correctIndex: 2,
-    explanation: "The passage connects urban growth challenges with smart transit mitigation solutions."
+    questionType: "fill_in_the_blank",
+    section: "Academic Vocabulary",
+    question: "Fill in the exact vocabulary word: 'The researcher presented empirical data to _____ her hypothesis.'",
+    correctAnswerText: "substantiate",
+    explanation: "'Substantiate' means to provide evidence to support or prove the truth of a claim.",
+    maxMarks: 1
   },
   {
     id: 4,
+    questionType: "mcq",
     section: "Tense Accuracy",
     question: "Choose the correct option: 'By the time the IELTS exam starts next month, Sarah _____ her preparation for six months.'",
     options: ["A) will complete", "B) will have completed", "C) completed", "D) completes"],
     correctIndex: 1,
-    explanation: "Future Perfect tense ('will have completed') expresses an action completed before a specified future time."
+    explanation: "Future Perfect tense ('will have completed') expresses an action completed before a specified future time.",
+    maxMarks: 1
   },
   {
     id: 5,
-    section: "Sentence Correction",
-    question: "Identify the error in sentence: 'If I was you, I would focus more on Writing Task 2 essay structure.'",
-    options: [
-      "A) Change 'was' to 'were'",
-      "B) Change 'would focus' to 'focus'",
-      "C) Change 'more' to 'most'",
-      "D) No error"
-    ],
-    correctIndex: 0,
-    explanation: "Subjunctive mood requires 'were' in hypothetical statements ('If I were you')."
-  },
-  {
-    id: 6,
-    section: "Vocabulary in Context",
-    question: "What is the antonym of 'AMBIGUOUS' in academic writing?",
-    options: ["A) Obscure", "B) Precise", "C) Vague", "D) Hesitant"],
-    correctIndex: 1,
-    explanation: "'Ambiguous' means open to more than one interpretation; its antonym is 'Precise' or clear."
-  },
-  {
-    id: 7,
-    section: "Punctuation & Cohesion",
-    question: "Which connector best fits: 'The candidate excelled in the Speaking module; _____, her Writing score required revision.'",
-    options: ["A) furthermore", "B) however", "C) therefore", "D) in addition"],
-    correctIndex: 1,
-    explanation: "'However' expresses contrast between strong speaking performance and lower writing score."
-  },
-  {
-    id: 8,
-    section: "Academic Writing Style",
-    question: "Which sentence demonstrates formal academic tone?",
-    options: [
-      "A) The study got a lot of cool results about kids.",
-      "B) The findings indicate significant correlations among adolescent subjects.",
-      "C) Kids were super happy with the test stuff.",
-      "D) You can totally see that results were okay."
-    ],
-    correctIndex: 1,
-    explanation: "Option B uses formal academic terminology ('findings indicate', 'significant correlations', 'adolescent subjects')."
-  },
-  {
-    id: 9,
-    section: "Listening & Pronunciation Logic",
-    question: "In IELTS Listening, if a speaker says 'I was going to book the Tuesday slot, but let's make it Thursday instead', what is the final booking day?",
-    options: ["A) Tuesday", "B) Wednesday", "C) Thursday", "D) Neither"],
-    correctIndex: 2,
-    explanation: "The distractor 'Tuesday' was mentioned first, but corrected to 'Thursday'."
-  },
-  {
-    id: 10,
-    section: "Logical Deduction",
-    question: "All band 7.0 candidates master skimming skills. Rayan does not master skimming skills. Therefore:",
-    options: [
-      "A) Rayan will definitely achieve Band 8.0",
-      "B) Rayan is not yet a band 7.0 candidate",
-      "C) Rayan will skip the Reading module",
-      "D) Skimming is unnecessary for IELTS"
-    ],
-    correctIndex: 1,
-    explanation: "By modus tollens, if Rayan lacks skimming skills, he cannot be categorized as a Band 7.0 candidate."
+    questionType: "writing",
+    section: "Broad Writing Task 2",
+    question: "IELTS Task 2 Essay Prompt: 'Some people believe that online learning is more effective than traditional classroom education, while others disagree. Discuss both views and give your opinion.' (Write at least 100 words)",
+    correctAnswerText: "Model Outline: Paraphrase prompt, present online flexibility vs classroom interaction, state clear personal stance, and conclude.",
+    explanation: "Graded by AI on Task Achievement, Coherence & Cohesion, Lexical Resource, and Grammatical Accuracy.",
+    maxMarks: 10
   }
 ];
 
 const universityMockQuestions = [
   {
     id: 1,
+    questionType: "mcq",
     section: "Mathematics - Algebra",
     question: "If 4x - 5 = 19, what is the value of 2x + 3?",
     options: ["A) 15", "B) 12", "C) 17", "D) 19"],
     correctIndex: 0,
-    explanation: "4x = 24 => x = 6. Substituting x = 6 into 2(6) + 3 gives 15."
+    explanation: "4x = 24 => x = 6. Substituting x = 6 into 2(6) + 3 gives 15.",
+    maxMarks: 1
   },
   {
     id: 2,
-    section: "English - Error Detection",
-    question: "Identify the incorrect part: 'Each of the university applicants (A) have submitted (B) their documents (C) on time (D).'",
-    options: ["A) Part A", "B) Part B", "C) Part C", "D) Part D"],
-    correctIndex: 1,
-    explanation: "'Each' is singular and requires singular verb 'has submitted'."
+    questionType: "fill_in_the_blank",
+    section: "Vocabulary",
+    question: "Select the antonym of 'PRAGMATIC' in academic English: _____.",
+    correctAnswerText: "theoretical",
+    explanation: "'Pragmatic' means practical and realistic, so its direct antonym is 'theoretical'.",
+    maxMarks: 1
   },
   {
     id: 3,
+    questionType: "mcq",
     section: "Analytical Reasoning",
     question: "If A is taller than B, and B is taller than C, which statement MUST be true?",
     options: [
@@ -148,23 +103,17 @@ const universityMockQuestions = [
       "D) A and C are equal height"
     ],
     correctIndex: 1,
-    explanation: "Transitive relation: A > B > C implies A > C."
+    explanation: "Transitive relation: A > B > C implies A > C.",
+    maxMarks: 1
   },
   {
     id: 4,
-    section: "Mathematics - Geometry",
-    question: "The area of a circle is 36π. What is its circumference?",
-    options: ["A) 6π", "B) 12π", "C) 18π", "D) 24π"],
-    correctIndex: 1,
-    explanation: "Area = πr² = 36π => r = 6. Circumference = 2πr = 12π."
-  },
-  {
-    id: 5,
-    section: "Vocabulary",
-    question: "Select the synonym of 'PRAGMATIC':",
-    options: ["A) Theoretical", "B) Practical", "C) Emotional", "D) Idealistic"],
-    correctIndex: 1,
-    explanation: "'Pragmatic' means dealing with things sensibly and realistically (practical)."
+    questionType: "writing",
+    section: "Broad Analytical Essay",
+    question: "University Admission Analytical Writing Prompt: 'Explain why you wish to pursue your chosen academic degree and how your leadership skills will contribute to campus life.' (Write at least 80 words)",
+    correctAnswerText: "Structure: Statement of goal, academic background, leadership example, university contribution.",
+    explanation: "Evaluated on clarity of purpose, vocabulary, structure, and persuasive impact.",
+    maxMarks: 10
   }
 ];
 
@@ -188,8 +137,11 @@ const TakeTest = () => {
   const [timeLeft, setTimeLeft] = useState(isIelts ? 600 : 450);
   const [userAnswers, setUserAnswers] = useState({});
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
+  
+  const [isEvaluating, setIsEvaluating] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
-  const [scoreData, setScoreData] = useState(null);
+  const [aiReport, setAiReport] = useState(null);
+  
   const [allCourses, setAllCourses] = useState([]);
   const [selectedCourseForEnroll, setSelectedCourseForEnroll] = useState(null);
   const [showCheckoutModal, setShowCheckoutModal] = useState(false);
@@ -198,7 +150,7 @@ const TakeTest = () => {
   useEffect(() => {
     const selectedTestState = location.state?.selectedTest;
 
-    fetch('http://localhost:5000/api/courses?all=true')
+    fetch(`${API_BASE_URL}/courses?all=true`)
       .then(res => res.json())
       .then(data => {
         setAllCourses(data);
@@ -217,11 +169,14 @@ const TakeTest = () => {
           if (match.testQuestions && match.testQuestions.length > 0) {
             const formatted = match.testQuestions.map((q, idx) => ({
               id: idx + 1,
-              section: q.section || (isIelts ? "IELTS Evaluation" : "Admission Test"),
+              questionType: q.questionType || (q.options && q.options.length > 0 ? 'mcq' : 'writing'),
+              section: q.section || (isIelts ? "IELTS Diagnostic Evaluation" : "Admission Diagnostic Test"),
               question: q.question,
-              options: q.options && q.options.length > 0 ? q.options : ["A) Option 1", "B) Option 2", "C) Option 3", "D) Option 4"],
+              options: q.options || (q.questionType === 'true_false' ? ['True', 'False', 'Not Given'] : []),
               correctIndex: q.correctIndex !== undefined ? Number(q.correctIndex) : 0,
-              explanation: q.explanation || "Diagnostic feedback evaluation."
+              correctAnswerText: q.correctAnswerText || '',
+              explanation: q.explanation || "Diagnostic feedback evaluation.",
+              maxMarks: Number(q.maxMarks || (q.questionType === 'writing' ? 10 : 1))
             }));
             setActiveQuestions(formatted);
           }
@@ -238,7 +193,7 @@ const TakeTest = () => {
 
   // Timer Countdown
   useEffect(() => {
-    if (isSubmitted) return;
+    if (isSubmitted || isEvaluating) return;
 
     if (timeLeft <= 0) {
       handleSubmitTest();
@@ -250,7 +205,7 @@ const TakeTest = () => {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [timeLeft, isSubmitted]);
+  }, [timeLeft, isSubmitted, isEvaluating]);
 
   const formatTime = (secs) => {
     const minutes = Math.floor(secs / 60);
@@ -258,72 +213,85 @@ const TakeTest = () => {
     return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
   };
 
-  const handleSelectOption = (questionId, optionIndex) => {
+  const handleAnswerChange = (qId, val) => {
     if (isSubmitted) return;
     setUserAnswers(prev => ({
       ...prev,
-      [questionId]: optionIndex
+      [qId]: val
     }));
   };
 
-  const handleSubmitTest = () => {
-    if (isSubmitted) return;
+  const handleSubmitTest = async () => {
+    if (isSubmitted || isEvaluating) return;
 
-    let correctCount = 0;
-    activeQuestions.forEach((q) => {
-      const studentAns = userAnswers[q.id];
-      if (studentAns !== undefined && Number(studentAns) === Number(q.correctIndex)) {
-        correctCount++;
-      }
-    });
+    setIsEvaluating(true);
 
-    const totalQ = activeQuestions.length || 1;
-    const percentage = Math.round((correctCount / totalQ) * 100);
-    const passed = percentage >= 50;
-
-    const results = {
-      scoreCount: correctCount,
-      totalQuestions: totalQ,
-      percentage: percentage,
-      passed: passed,
-      evaluatedAt: new Date().toLocaleDateString()
-    };
-
-    setScoreData(results);
-    setIsSubmitted(true);
-
-    // Save evaluation result to localStorage for candidate persistence
     try {
-      const pastResults = JSON.parse(localStorage.getItem('nova_test_results') || '[]');
-      pastResults.unshift({
-        testTitle,
-        studentName: studentInfo.name,
-        score: `${correctCount}/${totalQ}`,
-        percentage: `${percentage}%`,
-        recommendation: passed ? 'IELTS Crash Course / Regular' : 'Spoken & Basic English Foundation',
-        date: new Date().toLocaleDateString()
+      const response = await fetch(`${API_BASE_URL}/ai/grade-test`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          testTitle,
+          candidateInfo: studentInfo,
+          questions: activeQuestions,
+          studentAnswers: userAnswers
+        })
       });
-      localStorage.setItem('nova_test_results', JSON.stringify(pastResults));
-    } catch (e) {
-      console.error('Failed to save test result', e);
-    }
 
-    // Submit evaluation score to server for candidate logging and profile metric update
-    fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000/api'}/courses/submit-test`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+      const data = await response.json();
+      if (response.ok && data.success) {
+        setAiReport(data);
+      } else {
+        throw new Error(data.message || 'AI Grading failed');
+      }
+    } catch (err) {
+      console.warn('AI Grading API call error, computing local evaluation:', err);
+      // Fallback local calculation
+      let totalObtained = 0;
+      let totalMax = 0;
+      activeQuestions.forEach(q => {
+        const qId = q.id;
+        const qType = q.questionType || 'mcq';
+        const maxM = q.maxMarks || 1;
+        totalMax += maxM;
+        const ans = userAnswers[qId];
+        if (qType === 'mcq' || qType === 'true_false') {
+          if (Number(ans) === Number(q.correctIndex)) totalObtained += maxM;
+        } else if (qType === 'fill_in_the_blank') {
+          if (String(ans || '').trim().toLowerCase() === String(q.correctAnswerText || '').trim().toLowerCase()) totalObtained += maxM;
+        } else if (qType === 'writing') {
+          if (String(ans || '').trim().length >= 40) totalObtained += Math.round(maxM * 0.7);
+        }
+      });
+      const pct = Math.round((totalObtained / (totalMax || 1)) * 100);
+      setAiReport({
+        success: true,
+        candidateName: studentInfo.name,
         testTitle,
-        candidateInfo: studentInfo,
-        scoreCount: correctCount,
-        totalQuestions: totalQ,
-        percentage,
-        passed
-      })
-    }).catch(err => console.error('Error logging test score to server:', err));
+        scoreData: {
+          obtainedMarks: totalObtained,
+          maxMarks: totalMax,
+          percentage: pct,
+          estimatedBand: pct >= 70 ? 'Band 7.0 - 7.5' : 'Band 6.0 - 6.5',
+          performanceTier: pct >= 70 ? 'Upper Intermediate' : 'Intermediate Foundation',
+          recommendation: pct >= 70 ? 'IELTS Regular Program' : 'Spoken & Basic English Foundation'
+        },
+        writingEvaluations: [],
+        overallDiagnosticReport: {
+          summary: `You scored ${totalObtained} out of ${totalMax} (${pct}%). Great diagnostic effort!`,
+          keyStrengths: ['Completed diagnostic test', 'Engaged with assessment questions'],
+          focusAreas: ['Practice vocabulary and academic writing skills'],
+          recommendedCourse: pct >= 70 ? 'IELTS Regular Program' : 'Spoken & Basic English Foundation'
+        }
+      });
+    } finally {
+      setIsEvaluating(false);
+      setIsSubmitted(true);
+    }
   };
 
   const currentQ = activeQuestions[currentQuestionIndex] || activeQuestions[0];
+  const qType = currentQ?.questionType || 'mcq';
 
   // Helper to find recommended courses
   const getBasicEnglishCourse = () => {
@@ -409,10 +377,12 @@ const TakeTest = () => {
 
                 <button 
                   onClick={handleSubmitTest} 
+                  disabled={isEvaluating}
                   className="btn btn-cta"
-                  style={{ padding: '10px 22px', fontSize: '0.9rem', fontWeight: 700 }}
+                  style={{ padding: '10px 22px', fontSize: '0.9rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '8px' }}
                 >
-                  Finish & Evaluate Score
+                  {isEvaluating ? <Loader2 size={16} className="spin" /> : <Sparkles size={16} />}
+                  {isEvaluating ? 'AI Evaluating Test...' : 'Finish & Evaluate Score'}
                 </button>
               </div>
             </div>
@@ -421,62 +391,110 @@ const TakeTest = () => {
             <div className="test-body-wrapper" style={{ display: 'grid', gridTemplateColumns: '1fr 300px', gap: '32px' }}>
               
               {/* Question Card */}
-              <div className="glass-panel take-test-question-card" style={{ padding: '24px', borderRadius: 'var(--radius-xl)' }}>
+              <div className="glass-panel take-test-question-card" style={{ padding: '28px', borderRadius: 'var(--radius-xl)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '10px' }}>
-                  <span style={{
-                    fontSize: '0.8rem',
-                    background: 'rgba(34, 197, 94, 0.1)',
-                    color: 'var(--secondary-color)',
-                    padding: '4px 12px',
-                    borderRadius: 'var(--radius-full)',
-                    fontWeight: 700,
-                    border: '1px solid var(--border-color)',
-                    maxWidth: '100%',
-                    wordBreak: 'break-word'
-                  }}>
-                    {currentQ.section}
-                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <span style={{
+                      fontSize: '0.78rem',
+                      background: 'rgba(34, 197, 94, 0.1)',
+                      color: 'var(--secondary-color)',
+                      padding: '4px 12px',
+                      borderRadius: 'var(--radius-full)',
+                      fontWeight: 700,
+                      border: '1px solid var(--border-color)'
+                    }}>
+                      {currentQ.section}
+                    </span>
+                    <span style={{
+                      fontSize: '0.72rem',
+                      background: qType === 'writing' ? 'rgba(245,158,11,0.15)' : qType === 'fill_in_the_blank' ? 'rgba(59,130,246,0.15)' : 'rgba(255,255,255,0.06)',
+                      color: qType === 'writing' ? '#F59E0B' : qType === 'fill_in_the_blank' ? '#60a5fa' : 'var(--text-light)',
+                      padding: '3px 10px',
+                      borderRadius: '4px',
+                      fontWeight: 800,
+                      textTransform: 'uppercase'
+                    }}>
+                      {qType === 'writing' ? '📝 Broad Essay Task' : qType === 'fill_in_the_blank' ? '✏️ Fill in Blank' : qType === 'true_false' ? '⚖️ True/False/Not Given' : '📌 Multiple Choice'}
+                    </span>
+                  </div>
 
-                  <span style={{ fontSize: '0.88rem', color: 'var(--text-muted)', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                  <span style={{ fontSize: '0.88rem', color: 'var(--text-muted)', fontWeight: 600 }}>
                     Question {currentQuestionIndex + 1} of {activeQuestions.length}
                   </span>
                 </div>
 
-                <h3 style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: '28px', lineHeight: 1.5, color: 'var(--text-main)' }}>
+                <h3 style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: '28px', lineHeight: 1.6, color: 'var(--text-main)' }}>
                   {currentQ.question}
                 </h3>
 
-                {/* Answer Choices */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', marginBottom: '36px' }}>
-                  {currentQ.options.map((option, optIdx) => {
-                    const isSelected = userAnswers[currentQ.id] === optIdx;
-                    return (
-                      <button
-                        key={optIdx}
-                        onClick={() => handleSelectOption(currentQ.id, optIdx)}
-                        style={{
-                          textAlign: 'left',
-                          padding: '14px 16px',
-                          borderRadius: 'var(--radius-lg)',
-                          border: isSelected ? '2px solid var(--secondary-color)' : '1px solid var(--border-color)',
-                          background: isSelected ? 'rgba(34, 197, 94, 0.12)' : 'rgba(13, 20, 38, 0.6)',
-                          color: isSelected ? 'var(--text-main)' : 'var(--text-muted)',
-                          fontWeight: isSelected ? 700 : 400,
-                          fontSize: '0.92rem',
-                          cursor: 'pointer',
-                          transition: 'all var(--transition-fast)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: '10px',
-                          wordBreak: 'break-word'
-                        }}
-                      >
-                        <span>{option}</span>
-                        {isSelected && <CheckCircle2 size={18} style={{ color: 'var(--secondary-color)' }} />}
-                      </button>
-                    );
-                  })}
+                {/* Question Input Types */}
+                <div style={{ marginBottom: '36px' }}>
+                  {/* MCQ & True/False Options */}
+                  {(qType === 'mcq' || qType === 'true_false') && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                      {(currentQ.options || (qType === 'true_false' ? ['True', 'False', 'Not Given'] : [])).map((option, optIdx) => {
+                        const isSelected = Number(userAnswers[currentQ.id]) === optIdx;
+                        return (
+                          <button
+                            key={optIdx}
+                            onClick={() => handleAnswerChange(currentQ.id, optIdx)}
+                            style={{
+                              textAlign: 'left',
+                              padding: '14px 18px',
+                              borderRadius: 'var(--radius-lg)',
+                              border: isSelected ? '2px solid var(--secondary-color)' : '1px solid var(--border-color)',
+                              background: isSelected ? 'rgba(34, 197, 94, 0.12)' : 'rgba(13, 20, 38, 0.6)',
+                              color: isSelected ? 'var(--text-main)' : 'var(--text-muted)',
+                              fontWeight: isSelected ? 700 : 400,
+                              fontSize: '0.92rem',
+                              cursor: 'pointer',
+                              transition: 'all var(--transition-fast)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: '10px'
+                            }}
+                          >
+                            <span>{option}</span>
+                            {isSelected && <CheckCircle2 size={18} style={{ color: 'var(--secondary-color)' }} />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Fill in the Blank Text Input */}
+                  {qType === 'fill_in_the_blank' && (
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '8px', color: 'var(--text-muted)' }}>Type your answer keyword below:</label>
+                      <input 
+                        type="text"
+                        placeholder="Type missing word here..."
+                        value={userAnswers[currentQ.id] || ''}
+                        onChange={e => handleAnswerChange(currentQ.id, e.target.value)}
+                        style={{ width: '100%', padding: '14px', borderRadius: 'var(--radius-md)', border: '1.5px solid var(--border-color)', background: 'rgba(7,10,19,0.85)', color: 'var(--text-main)', fontSize: '0.98rem' }}
+                      />
+                    </div>
+                  )}
+
+                  {/* Broad Essay Writing Response Textarea */}
+                  {qType === 'writing' && (
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '8px', color: '#F59E0B' }}>
+                        Type your full essay / writing response below (AI will grade grammar, structure &amp; vocabulary):
+                      </label>
+                      <textarea
+                        rows="7"
+                        placeholder="Type your essay or broad answer here..."
+                        value={userAnswers[currentQ.id] || ''}
+                        onChange={e => handleAnswerChange(currentQ.id, e.target.value)}
+                        style={{ width: '100%', padding: '14px', borderRadius: 'var(--radius-md)', border: '1.5px solid var(--border-color)', background: 'rgba(7,10,19,0.85)', color: 'var(--text-main)', fontSize: '0.95rem', lineHeight: 1.6 }}
+                      ></textarea>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--text-light)', marginTop: '6px' }}>
+                        Word count: <strong>{(userAnswers[currentQ.id] || '').split(/\s+/).filter(Boolean).length} words</strong>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Navigation Next / Prev */}
@@ -501,23 +519,25 @@ const TakeTest = () => {
                   ) : (
                     <button
                       onClick={handleSubmitTest}
+                      disabled={isEvaluating}
                       className="btn btn-cta"
-                      style={{ padding: '10px 24px', fontSize: '0.88rem', fontWeight: 700 }}
+                      style={{ padding: '10px 24px', fontSize: '0.88rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '8px' }}
                     >
-                      Submit Test Now
+                      {isEvaluating ? <Loader2 size={16} className="spin" /> : <Sparkles size={16} />}
+                      {isEvaluating ? 'AI Evaluating Test...' : 'Submit Test Now'}
                     </button>
                   )}
                 </div>
               </div>
 
-              {/* Question Navigation Drawer Palette */}
+              {/* Question Navigation Palette */}
               <div className="glass-panel test-question-palette" style={{ padding: '24px', borderRadius: 'var(--radius-xl)', height: 'fit-content' }}>
                 <h4 style={{ fontSize: '1rem', fontWeight: 800, marginBottom: '16px', color: 'var(--text-main)' }}>
                   Question Palette
                 </h4>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '10px', marginBottom: '24px' }}>
                   {activeQuestions.map((q, idx) => {
-                    const answered = userAnswers[q.id] !== undefined;
+                    const answered = userAnswers[q.id] !== undefined && String(userAnswers[q.id]).trim() !== '';
                     const isCurrent = idx === currentQuestionIndex;
                     return (
                       <button
@@ -565,9 +585,9 @@ const TakeTest = () => {
         ) : (
 
           /* ==========================================
-              TEST RESULT & EVALUATION RECOMMENDATION
+              AI TEST RESULT & DIAGNOSTIC EVALUATION
              ========================================== */
-          <div style={{ maxWidth: '840px', margin: '0 auto' }}>
+          <div style={{ maxWidth: '880px', margin: '0 auto' }}>
             <div className="glass-panel" style={{ padding: '48px 40px', borderRadius: 'var(--radius-xl)', textAlign: 'center', border: '1.5px solid var(--border-color)' }}>
               
               {/* Header Badge */}
@@ -577,35 +597,39 @@ const TakeTest = () => {
                 gap: '8px',
                 padding: '6px 18px',
                 borderRadius: 'var(--radius-full)',
-                background: scoreData.passed ? 'rgba(34, 197, 94, 0.15)' : 'rgba(245, 158, 11, 0.15)',
-                border: `1px solid ${scoreData.passed ? 'var(--secondary-color)' : 'var(--cta-color)'}`,
-                color: scoreData.passed ? 'var(--secondary-color)' : 'var(--cta-color)',
+                background: 'rgba(34, 197, 94, 0.15)',
+                border: '1px solid var(--secondary-color)',
+                color: 'var(--secondary-color)',
                 fontSize: '0.85rem',
                 fontWeight: 800,
                 marginBottom: '24px'
               }}>
-                {scoreData.passed ? <Sparkles size={18} /> : <AlertTriangle size={18} />}
-                {scoreData.passed ? 'EVALUATION PASSED (≥ 50%)' : 'FOUNDATION ENHANCEMENT RECOMMENDED (< 50%)'}
+                <Sparkles size={18} /> AI DIAGNOSTIC EVALUATION COMPLETE
               </div>
 
               {/* Score Display Card */}
               <h1 style={{ fontSize: '2.4rem', fontWeight: 900, marginBottom: '12px' }}>
-                Diagnostic Score: <span style={{ color: scoreData.passed ? 'var(--secondary-color)' : 'var(--cta-color)' }}>{scoreData.percentage}%</span>
+                Diagnostic Score: <span style={{ color: 'var(--secondary-color)' }}>{aiReport?.scoreData?.percentage || 0}%</span>
               </h1>
               
-              <p style={{ color: 'var(--text-muted)', fontSize: '1rem', marginBottom: '32px' }}>
-                Candidate <strong>{studentInfo.name}</strong> correctly answered <strong>{scoreData.scoreCount} out of {scoreData.totalQuestions}</strong> questions in the evaluation.
-              </p>
+              <div style={{ display: 'flex', justifyContent: 'center', gap: '16px', marginBottom: '28px', flexWrap: 'wrap' }}>
+                <span style={{ background: 'rgba(255,255,255,0.06)', padding: '6px 16px', borderRadius: 'var(--radius-full)', fontSize: '0.9rem', fontWeight: 700 }}>
+                  Obtained: <strong>{aiReport?.scoreData?.obtainedMarks} / {aiReport?.scoreData?.maxMarks} Marks</strong>
+                </span>
+                {aiReport?.scoreData?.estimatedBand && (
+                  <span style={{ background: 'rgba(59, 130, 246, 0.15)', color: '#60a5fa', padding: '6px 16px', borderRadius: 'var(--radius-full)', fontSize: '0.9rem', fontWeight: 800, border: '1px solid rgba(59, 130, 246, 0.3)' }}>
+                    🎯 Estimated IELTS Band: {aiReport.scoreData.estimatedBand}
+                  </span>
+                )}
+              </div>
 
               {/* Progress Bar Visualizer */}
-              <div style={{ maxWidth: '400px', margin: '0 auto 40px' }}>
+              <div style={{ maxWidth: '400px', margin: '0 auto 36px' }}>
                 <div style={{ height: '12px', width: '100%', background: 'rgba(255,255,255,0.05)', borderRadius: 'var(--radius-full)', overflow: 'hidden', border: '1px solid var(--border-color)' }}>
                   <div style={{
                     height: '100%',
-                    width: `${scoreData.percentage}%`,
-                    background: scoreData.passed 
-                      ? 'linear-gradient(90deg, #15803D, #22C55E)' 
-                      : 'linear-gradient(90deg, #D97706, #F59E0B)',
+                    width: `${aiReport?.scoreData?.percentage || 0}%`,
+                    background: 'linear-gradient(90deg, #15803D, #22C55E)',
                     borderRadius: 'var(--radius-full)',
                     transition: 'width 1s ease'
                   }}></div>
@@ -613,143 +637,114 @@ const TakeTest = () => {
               </div>
 
               {/* ==========================================
-                  CONDITIONAL COURSE RECOMMENDATION BOX
+                  AI BROAD WRITING EVALUATION SECTION
                  ========================================== */}
-              <div style={{
-                background: scoreData.passed 
-                  ? 'rgba(34, 197, 94, 0.04)' 
-                  : 'rgba(245, 158, 11, 0.04)',
-                border: `1.5px solid ${scoreData.passed ? 'rgba(34, 197, 94, 0.3)' : 'rgba(245, 158, 11, 0.3)'}`,
-                borderRadius: 'var(--radius-xl)',
-                padding: '36px',
-                textAlign: 'left',
-                marginBottom: '40px'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
-                  <Award size={28} style={{ color: scoreData.passed ? 'var(--secondary-color)' : 'var(--cta-color)' }} />
-                  <h3 style={{ fontSize: '1.4rem', fontWeight: 800 }}>
-                    {scoreData.passed ? 'Recommended Preparation Track: Advanced IELTS Cohort' : 'Recommended Preparation Track: Basic English Foundation'}
+              {aiReport?.writingEvaluations && aiReport.writingEvaluations.length > 0 && (
+                <div style={{ textAlign: 'left', marginBottom: '40px' }}>
+                  <h3 style={{ fontSize: '1.3rem', fontWeight: 900, marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px', color: '#F59E0B' }}>
+                    <FileText /> 🤖 AI Broad Writing &amp; Essay Assessment
                   </h3>
-                </div>
 
-                {!scoreData.passed ? (
-                  /* BELOW 50% RECOMMENDATION */
-                  <div>
-                    <p style={{ color: 'var(--text-muted)', fontSize: '0.98rem', lineHeight: 1.6, marginBottom: '24px' }}>
-                      Your diagnostic evaluation score is <strong>{scoreData.percentage}% (below 50%)</strong>. This indicates foundational gaps in core English grammar, vocabulary structures, or sentence composition. We strongly recommend taking our <strong>Spoken & Basic English Foundation Course</strong> before attempting IELTS strategies.
+                  {aiReport.writingEvaluations.map((we, wIdx) => (
+                    <div key={wIdx} style={{ background: 'rgba(245, 158, 11, 0.05)', border: '1.5px solid rgba(245, 158, 11, 0.3)', borderRadius: 'var(--radius-lg)', padding: '24px', marginBottom: '16px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '10px' }}>
+                        <span style={{ fontSize: '0.9rem', fontWeight: 800, color: 'var(--text-main)' }}>Task Prompt #{wIdx + 1}</span>
+                        <span style={{ background: 'rgba(245, 158, 11, 0.2)', color: '#F59E0B', padding: '4px 12px', borderRadius: 'var(--radius-full)', fontSize: '0.85rem', fontWeight: 800 }}>
+                          AI Score: {we.marksEarned} / {we.maxMarks} ({we.bandEstimate})
+                        </span>
+                      </div>
+
+                      <p style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '10px' }}>
+                        Prompt: "{we.question}"
+                      </p>
+
+                      <div style={{ background: 'rgba(7,10,19,0.8)', padding: '14px', borderRadius: 'var(--radius-md)', border: '1px solid rgba(255,255,255,0.06)', marginBottom: '14px', fontSize: '0.9rem', fontStyle: 'italic', color: 'var(--text-light)', lineHeight: 1.6 }}>
+                        <strong>Candidate Writing Submission:</strong><br />
+                        "{we.studentAnswer}"
+                      </div>
+
+                      <div style={{ fontSize: '0.9rem', color: 'var(--text-main)', lineHeight: 1.6, marginBottom: '12px' }}>
+                        <strong>💡 AI Examiner Feedback:</strong> {we.feedback}
+                      </div>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginTop: '12px' }}>
+                        <div style={{ background: 'rgba(34, 197, 94, 0.08)', padding: '12px', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(34, 197, 94, 0.2)' }}>
+                          <strong style={{ color: 'var(--secondary-color)', fontSize: '0.82rem', display: 'block', marginBottom: '4px' }}>✅ Key Strengths:</strong>
+                          <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                            {(we.strengths || []).map((s, sIdx) => <li key={sIdx}>{s}</li>)}
+                          </ul>
+                        </div>
+
+                        <div style={{ background: 'rgba(239, 68, 68, 0.08)', padding: '12px', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(239, 68, 68, 0.2)' }}>
+                          <strong style={{ color: '#EF4444', fontSize: '0.82rem', display: 'block', marginBottom: '4px' }}>🎯 Areas for Improvement:</strong>
+                          <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                            {(we.improvements || []).map((imp, impIdx) => <li key={impIdx}>{imp}</li>)}
+                          </ul>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Overall AI Diagnostic Summary & Recommendation Roadmap */}
+              {aiReport?.overallDiagnosticReport && (() => {
+                const isBelowThreshold = (aiReport?.scoreData?.percentage || 0) < 50;
+                const recCourseObj = isBelowThreshold ? getBasicEnglishCourse() : getIeltsRegularCourse();
+
+                return (
+                  <div style={{
+                    background: isBelowThreshold ? 'rgba(245, 158, 11, 0.05)' : 'rgba(34, 197, 94, 0.04)',
+                    border: `1.5px solid ${isBelowThreshold ? 'rgba(245, 158, 11, 0.3)' : 'rgba(34, 197, 94, 0.3)'}`,
+                    borderRadius: 'var(--radius-xl)',
+                    padding: '32px',
+                    textAlign: 'left',
+                    marginBottom: '40px'
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
+                      <Award size={28} style={{ color: isBelowThreshold ? '#F59E0B' : 'var(--secondary-color)' }} />
+                      <h3 style={{ fontSize: '1.3rem', fontWeight: 800 }}>
+                        AI Performance Profile &amp; Preparation Roadmap
+                      </h3>
+                    </div>
+
+                    <p style={{ color: 'var(--text-muted)', fontSize: '0.98rem', lineHeight: 1.6, marginBottom: '20px' }}>
+                      {aiReport.overallDiagnosticReport.summary}
                     </p>
 
-                    <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-lg)', padding: '20px', marginBottom: '24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
+                    {isBelowThreshold && (
+                      <div style={{ background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.25)', borderRadius: 'var(--radius-md)', padding: '12px 16px', color: '#EF4444', fontSize: '0.88rem', fontWeight: 700, marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <AlertTriangle size={18} /> Score Below Pass Threshold (&lt; 50%). Core English foundation enhancement is required before starting advanced IELTS strategies.
+                      </div>
+                    )}
+
+                    <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-lg)', padding: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
                       <div>
-                        <div style={{ fontSize: '0.75rem', color: 'var(--cta-color)', fontWeight: 700, textTransform: 'uppercase' }}>Foundation Target</div>
-                        <h4 style={{ fontSize: '1.15rem', fontWeight: 800, marginTop: '2px' }}>
-                          {getBasicEnglishCourse().title}
-                        </h4>
-                        <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '4px' }}>
-                          Price: <strong style={{ color: 'var(--secondary-color)' }}>{getBasicEnglishCourse().price} BDT</strong> | 24 Live Classes
+                        <div style={{ fontSize: '0.75rem', color: isBelowThreshold ? '#F59E0B' : 'var(--secondary-color)', fontWeight: 700, textTransform: 'uppercase' }}>
+                          {isBelowThreshold ? 'Mandatory Prerequisite Course' : 'Recommended Preparation Course'}
                         </div>
+                        <h4 style={{ fontSize: '1.15rem', fontWeight: 800, marginTop: '2px' }}>
+                          {isBelowThreshold ? 'Spoken & Basic English Foundation Course' : (aiReport.overallDiagnosticReport.recommendedCourse || 'IELTS Regular Program')}
+                        </h4>
+                        {isBelowThreshold && (
+                          <p style={{ fontSize: '0.83rem', color: 'var(--text-muted)', margin: '4px 0 0 0' }}>
+                            Master core grammar, sentence construction &amp; vocabulary building.
+                          </p>
+                        )}
                       </div>
 
                       <button 
-                        onClick={() => openEnrollModal(getBasicEnglishCourse())} 
+                        onClick={() => openEnrollModal(recCourseObj)} 
                         className="btn btn-cta" 
                         style={{ padding: '12px 24px', fontWeight: 700 }}
                       >
-                        Enroll in Basic English →
+                        Enroll in {isBelowThreshold ? 'Basic English Course' : 'Recommended Course'} →
                       </button>
                     </div>
                   </div>
-                ) : (
-                  /* ABOVE 50% RECOMMENDATION */
-                  <div>
-                    <p style={{ color: 'var(--text-muted)', fontSize: '0.98rem', lineHeight: 1.6, marginBottom: '24px' }}>
-                      Great performance! Your score of <strong>{scoreData.percentage}% (above 50%)</strong> demonstrates solid core English proficiency. You possess the prerequisite skills necessary to excel in our intensive IELTS programs.
-                    </p>
+                );
+              })()}
 
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '20px', marginBottom: '24px' }}>
-                      
-                      {/* Option 1: IELTS Crash Course */}
-                      <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-lg)', padding: '20px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                        <div>
-                          <div style={{ fontSize: '0.75rem', color: 'var(--secondary-color)', fontWeight: 700, textTransform: 'uppercase' }}>Fast-Track Prep</div>
-                          <h4 style={{ fontSize: '1.1rem', fontWeight: 800, margin: '4px 0' }}>IELTS Crash Course</h4>
-                          <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginBottom: '16px' }}>Intensive 6-week strategy booster with 8 mock tests.</p>
-                          <div style={{ fontSize: '1.3rem', fontWeight: 900, color: 'var(--secondary-color)', marginBottom: '16px' }}>5,990 BDT</div>
-                        </div>
-                        <button 
-                          onClick={() => openEnrollModal(getIeltsCrashCourse())} 
-                          className="btn btn-primary"
-                          style={{ padding: '10px 0', width: '100%', fontSize: '0.88rem' }}
-                        >
-                          Select Crash Course
-                        </button>
-                      </div>
-
-                      {/* Option 2: IELTS Regular Program */}
-                      <div style={{ background: 'var(--bg-card)', border: '1.5px solid var(--secondary-color)', borderRadius: 'var(--radius-lg)', padding: '20px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                        <div>
-                          <div style={{ fontSize: '0.75rem', color: 'var(--cta-color)', fontWeight: 700, textTransform: 'uppercase' }}>Comprehensive Flagship</div>
-                          <h4 style={{ fontSize: '1.1rem', fontWeight: 800, margin: '4px 0' }}>IELTS Regular Program</h4>
-                          <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginBottom: '16px' }}>Full 3-month preparation with 15 mock tests & lecture archive.</p>
-                          <div style={{ fontSize: '1.3rem', fontWeight: 900, color: 'var(--secondary-color)', marginBottom: '16px' }}>8,490 BDT</div>
-                        </div>
-                        <button 
-                          onClick={() => openEnrollModal(getIeltsRegularCourse())} 
-                          className="btn btn-cta"
-                          style={{ padding: '10px 0', width: '100%', fontSize: '0.88rem' }}
-                        >
-                          Select Regular Program
-                        </button>
-                      </div>
-
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Question Review Breakdown */}
-              <div style={{ textAlign: 'left', marginBottom: '32px' }}>
-                <h4 style={{ fontSize: '1.2rem', fontWeight: 800, marginBottom: '16px' }}>
-                  Detailed Question Breakdown
-                </h4>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                  {activeQuestions.map((q, idx) => {
-                    const userAns = userAnswers[q.id];
-                    const isCorrect = userAns !== undefined && Number(userAns) === Number(q.correctIndex);
-                    return (
-                      <div 
-                        key={q.id}
-                        style={{
-                          padding: '16px 20px',
-                          borderRadius: 'var(--radius-md)',
-                          border: `1px solid ${isCorrect ? 'rgba(34, 197, 94, 0.3)' : 'rgba(239, 68, 68, 0.3)'}`,
-                          background: isCorrect ? 'rgba(34, 197, 94, 0.04)' : 'rgba(239, 68, 68, 0.04)'
-                        }}
-                      >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '6px' }}>
-                          <span style={{ fontSize: '0.92rem', fontWeight: 700 }}>
-                            {idx + 1}. {q.question}
-                          </span>
-                          <span style={{
-                            fontSize: '0.75rem',
-                            fontWeight: 800,
-                            color: isCorrect ? 'var(--secondary-color)' : '#EF4444',
-                            textTransform: 'uppercase'
-                          }}>
-                            {isCorrect ? 'Correct' : 'Incorrect'}
-                          </span>
-                        </div>
-                        <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                          Your Choice: <strong>{userAns !== undefined ? q.options[userAns] : 'Not Answered'}</strong> | Correct Choice: <strong style={{ color: 'var(--secondary-color)' }}>{q.options[q.correctIndex]}</strong>
-                        </div>
-                        <div style={{ fontSize: '0.8rem', color: 'var(--text-light)', marginTop: '4px', fontStyle: 'italic' }}>
-                          💡 {q.explanation}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
 
               {/* Action Buttons */}
               <div style={{ display: 'flex', gap: '16px', justifyContent: 'center', flexWrap: 'wrap' }}>
@@ -762,7 +757,7 @@ const TakeTest = () => {
                   }} 
                   className="btn btn-secondary"
                 >
-                  <RefreshCw size={16} /> Retake Test
+                  <RefreshCw size={16} /> Retake Diagnostic Test
                 </button>
 
                 <Link to="/free-modules" className="btn btn-primary" style={{ textDecoration: 'none' }}>

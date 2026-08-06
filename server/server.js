@@ -48,6 +48,8 @@ app.use('/api/announcements', require('./routes/announcementRoutes'));
 app.use('/api/materials', require('./routes/materialRoutes'));
 app.use('/api/payouts', require('./routes/payoutRoutes'));
 app.use('/api/contact', require('./routes/contactRoutes'));
+app.use('/api/ai', require('./routes/aiRoutes'));
+
 
 // Root path handler
 app.get('/', (req, res) => {

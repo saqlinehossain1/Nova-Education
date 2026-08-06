@@ -23,11 +23,19 @@ const courseSchema = new mongoose.Schema({
   timeLimitMinutes: { type: Number, default: 15 },
   passThresholdPercent: { type: Number, default: 50 },
   testQuestions: [{
+    questionType: {
+      type: String,
+      enum: ['mcq', 'true_false', 'fill_in_the_blank', 'writing'],
+      default: 'mcq'
+    },
     question: { type: String },
     options: [{ type: String }],
     correctIndex: { type: Number, default: 0 },
-    explanation: { type: String }
+    correctAnswerText: { type: String, default: '' },
+    explanation: { type: String, default: '' },
+    maxMarks: { type: Number, default: 1 }
   }],
+
 
   createdAt: { type: Date, default: Date.now }
 });

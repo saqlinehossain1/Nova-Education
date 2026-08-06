@@ -272,19 +272,12 @@
         background: rgba(34, 197, 94, 0.12) !important;
     }
 
-    .theme-toggle-btn {
-        width: 100% !important;
-        height: 42px !important;
-        border-radius: var(--radius-md) !important;
-        justify-content: flex-start !important;
-        padding: 0 16px !important;
-    }
-
     .mobile-only-label {
         display: inline !important;
         font-size: 0.9rem !important;
         margin-left: 8px !important;
     }
+
 
     .user-controls,
     .auth-controls {

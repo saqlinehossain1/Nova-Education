@@ -653,6 +653,16 @@ const Dashboard = () => {
     batch: ''
   });
   const [announcementMsg, setAnnouncementMsg] = useState('');
+  const [editingAnnouncement, setEditingAnnouncement] = useState(null);
+  // AI Question Generator State
+  const [isAiPromptModalOpen, setIsAiPromptModalOpen] = useState(false);
+  const [aiPromptInput, setAiPromptInput] = useState('Create a diagnostic test with proper formatting: MCQs, True/False/Not Given, Fill in the blanks, and 1 broad essay writing prompt.');
+  const [aiNumQuestions, setAiNumQuestions] = useState(6);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiMsg, setAiMsg] = useState('');
+
+
+
 
   // Material Upload Form State (Teacher / Admin)
   const [materialForm, setMaterialForm] = useState({
@@ -1931,6 +1941,117 @@ const Dashboard = () => {
     } catch (err) { setAnnouncementMsg('Server error posting announcement'); }
   };
 
+  const handleEditAnnouncementClick = (notice) => {
+    setEditingAnnouncement({
+      _id: notice._id,
+      title: notice.title || '',
+      content: notice.content || '',
+      targetRole: notice.targetRole || 'all',
+      batch: notice.batch?._id || notice.batch || ''
+    });
+    setEditAnnouncementMsg('');
+  };
+
+  const handleUpdateAnnouncement = async (e) => {
+    e.preventDefault();
+    if (!editingAnnouncement) return;
+
+    setEditAnnouncementMsg('Updating notice...');
+    try {
+      const res = await fetch(`${API_BASE_URL}/announcements/${editingAnnouncement._id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          title: editingAnnouncement.title,
+          content: editingAnnouncement.content,
+          targetRole: editingAnnouncement.targetRole,
+          batch: editingAnnouncement.batch || null
+        })
+      });
+
+      if (res.ok) {
+        setEditAnnouncementMsg('Announcement updated successfully!');
+        setEditingAnnouncement(null);
+        await fetchAnnouncements();
+      } else {
+        const data = await res.json();
+        setEditAnnouncementMsg(data.message || 'Failed to update announcement');
+      }
+    } catch (err) {
+      console.error(err);
+      setEditAnnouncementMsg('Server error updating announcement');
+    }
+  };
+
+  const handleDeleteAnnouncement = async (id) => {
+    if (!window.confirm('Are you sure you want to delete this announcement?')) return;
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/announcements/${id}`, {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      });
+
+      if (res.ok) {
+        setAnnouncements(prev => prev.filter(a => a._id !== id));
+      } else {
+        const data = await res.json();
+        alert(data.message || 'Failed to delete announcement');
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Server error deleting announcement');
+    }
+  };
+
+  const handleGenerateAiQuestions = async (e) => {
+    e.preventDefault();
+
+    setAiLoading(true);
+    setAiMsg('AI is designing your diagnostic test questions...');
+    try {
+      const res = await fetch(`${API_BASE_URL}/ai/generate-questions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          promptInput: aiPromptInput,
+          testTitle: testModuleForm.title || 'Diagnostic Placement Test',
+          numQuestions: Number(aiNumQuestions)
+        })
+      });
+
+      const data = await res.json();
+      if (res.ok && data.questions) {
+        setTestModuleForm(prev => ({
+          ...prev,
+          testQuestions: data.questions
+        }));
+        setAiMsg('✨ Questions successfully generated and added to Question Bank!');
+        setTimeout(() => {
+          setIsAiPromptModalOpen(false);
+          setAiMsg('');
+        }, 1200);
+      } else {
+        setAiMsg(data.message || 'Failed to generate questions');
+      }
+    } catch (err) {
+      console.error(err);
+      setAiMsg('Server error generating AI questions');
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+
+
   const handleCreateMaterial = async (e) => {
     e.preventDefault();
     if (!materialForm.batch) {
@@ -2205,28 +2326,15 @@ const Dashboard = () => {
         <div className="dashboard-top-searchbar" style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}>
           <div className="topbar-right-controls" style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
             <button 
-              className="theme-toggle-btn" 
+              className="dashboard-notification-btn" 
               title="Notifications & Announcements"
               onClick={() => {
                 setActiveTab('announcements');
                 markAllAnnouncementsRead();
               }}
-              style={{ 
-                position: 'relative',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                width: '38px',
-                height: '38px',
-                borderRadius: '50%',
-                background: 'rgba(255, 255, 255, 0.04)',
-                border: '1px solid rgba(255, 255, 255, 0.08)',
-                cursor: 'pointer',
-                color: 'var(--text-main)',
-                transition: 'all 0.2s ease'
-              }}
             >
               <Bell size={18} />
+
               {unreadCount > 0 && (
                 <span style={{
                   position: 'absolute',
@@ -3546,90 +3654,231 @@ const Dashboard = () => {
 
                             {/* Test Question Bank Editor */}
                             <div style={{ border: '1px solid var(--border-color)', borderRadius: 'var(--radius-lg)', padding: '20px', background: 'rgba(0,0,0,0.2)' }}>
-                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
                                 <h5 style={{ margin: 0, fontWeight: 800, fontSize: '0.95rem' }}>Question Bank Builder ({testModuleForm.testQuestions?.length || 0} Questions)</h5>
-                                <button 
-                                  type="button"
-                                  onClick={() => {
-                                    setTestModuleForm(prev => ({
-                                      ...prev,
-                                      testQuestions: [
-                                        ...(prev.testQuestions || []),
-                                        { question: `New Question Prompt ${prev.testQuestions?.length + 1}`, options: ['A) Option 1', 'B) Option 2', 'C) Option 3', 'D) Option 4'], correctIndex: 0, explanation: '' }
-                                      ]
-                                    }));
-                                  }}
-                                  className="btn btn-secondary" style={{ padding: '6px 12px', fontSize: '0.78rem' }}
-                                >
-                                  <Plus size={14} /> Add Question
-                                </button>
+                                <div style={{ display: 'flex', gap: '10px' }}>
+                                  <button 
+                                    type="button"
+                                    onClick={() => {
+                                      setIsAiPromptModalOpen(true);
+                                      setAiMsg('');
+                                    }}
+                                    className="btn btn-primary" style={{ padding: '6px 14px', fontSize: '0.8rem', fontWeight: 700, background: 'linear-gradient(135deg, rgba(34,197,94,0.25) 0%, rgba(16,185,129,0.4) 100%)', border: '1px solid var(--secondary-color)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                                  >
+                                    <Sparkles size={14} style={{ color: 'var(--secondary-color)' }} /> ✨ AI Question Designer
+                                  </button>
+                                  <button 
+                                    type="button"
+                                    onClick={() => {
+                                      setTestModuleForm(prev => ({
+                                        ...prev,
+                                        testQuestions: [
+                                          ...(prev.testQuestions || []),
+                                          { questionType: 'mcq', question: `New Question Prompt ${prev.testQuestions?.length + 1}`, options: ['A) Option 1', 'B) Option 2', 'C) Option 3', 'D) Option 4'], correctIndex: 0, correctAnswerText: '', explanation: '', maxMarks: 1 }
+                                        ]
+                                      }));
+                                    }}
+                                    className="btn btn-secondary" style={{ padding: '6px 12px', fontSize: '0.78rem' }}
+                                  >
+                                    <Plus size={14} /> Add Manual Question
+                                  </button>
+                                </div>
                               </div>
 
-                              {(testModuleForm.testQuestions || []).map((q, qIdx) => (
-                                <div key={qIdx} style={{ marginBottom: '16px', padding: '14px', borderRadius: 'var(--radius-md)', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)' }}>
-                                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-                                    <span style={{ fontWeight: 800, fontSize: '0.85rem', color: 'var(--secondary-color)' }}>Question #{qIdx + 1}</span>
-                                    {testModuleForm.testQuestions.length > 1 && (
-                                      <button 
-                                        type="button" 
-                                        onClick={() => {
-                                          const updated = [...testModuleForm.testQuestions];
-                                          updated.splice(qIdx, 1);
-                                          setTestModuleForm({ ...testModuleForm, testQuestions: updated });
-                                        }}
-                                        style={{ background: 'none', border: 'none', color: '#EF4444', cursor: 'pointer', fontSize: '0.78rem' }}
-                                      >
-                                        Remove Question
-                                      </button>
-                                    )}
-                                  </div>
+                              {(testModuleForm.testQuestions || []).map((q, qIdx) => {
+                                const qType = q.questionType || 'mcq';
 
-                                  <input 
-                                    type="text" placeholder="Enter question prompt..."
-                                    value={q.question}
-                                    onChange={e => {
-                                      const updated = [...testModuleForm.testQuestions];
-                                      updated[qIdx].question = e.target.value;
-                                      setTestModuleForm({ ...testModuleForm, testQuestions: updated });
-                                    }}
-                                    style={{ width: '100%', padding: '8px', marginBottom: '8px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.8)', color: 'var(--text-main)' }}
-                                  />
+                                return (
+                                  <div key={qIdx} style={{ marginBottom: '16px', padding: '16px', borderRadius: 'var(--radius-md)', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                        <span style={{ fontWeight: 800, fontSize: '0.85rem', color: 'var(--secondary-color)' }}>Question #{qIdx + 1}</span>
+                                        <select
+                                          value={qType}
+                                          onChange={e => {
+                                            const updated = [...testModuleForm.testQuestions];
+                                            const newType = e.target.value;
+                                            updated[qIdx].questionType = newType;
+                                            if (newType === 'true_false') {
+                                              updated[qIdx].options = ['True', 'False', 'Not Given'];
+                                            } else if (newType === 'mcq' && (!updated[qIdx].options || updated[qIdx].options.length === 0)) {
+                                              updated[qIdx].options = ['A) Option 1', 'B) Option 2', 'C) Option 3', 'D) Option 4'];
+                                            }
+                                            setTestModuleForm({ ...testModuleForm, testQuestions: updated });
+                                          }}
+                                          style={{ padding: '4px 8px', borderRadius: 'var(--radius-sm)', background: 'rgba(7,10,19,0.9)', color: 'var(--text-main)', fontSize: '0.78rem', fontWeight: 700 }}
+                                        >
+                                          <option value="mcq">📌 Multiple Choice (MCQ)</option>
+                                          <option value="true_false">⚖️ True / False / Not Given</option>
+                                          <option value="fill_in_the_blank">✏️ Fill in the Blank</option>
+                                          <option value="writing">📝 Broad Essay / Writing Task</option>
+                                        </select>
+                                      </div>
 
-                                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '8px' }}>
-                                    {(q.options || ['A', 'B', 'C', 'D']).map((opt, optIdx) => (
-                                      <input 
-                                        key={optIdx}
-                                        type="text"
-                                        value={opt}
+                                      {testModuleForm.testQuestions.length > 1 && (
+                                        <button 
+                                          type="button" 
+                                          onClick={() => {
+                                            const updated = [...testModuleForm.testQuestions];
+                                            updated.splice(qIdx, 1);
+                                            setTestModuleForm({ ...testModuleForm, testQuestions: updated });
+                                          }}
+                                          style={{ background: 'none', border: 'none', color: '#EF4444', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 700 }}
+                                        >
+                                          Remove Question
+                                        </button>
+                                      )}
+                                    </div>
+
+                                    {/* Question Text Prompt */}
+                                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, marginBottom: '4px', color: 'var(--text-muted)' }}>Question Prompt / Passage Text</label>
+                                    {qType === 'writing' ? (
+                                      <textarea
+                                        rows="3"
+                                        placeholder="Enter broad writing prompt or essay topic..."
+                                        value={q.question}
                                         onChange={e => {
                                           const updated = [...testModuleForm.testQuestions];
-                                          updated[qIdx].options[optIdx] = e.target.value;
+                                          updated[qIdx].question = e.target.value;
                                           setTestModuleForm({ ...testModuleForm, testQuestions: updated });
                                         }}
-                                        style={{ padding: '6px 10px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.8)', color: 'var(--text-main)', fontSize: '0.8rem' }}
+                                        style={{ width: '100%', padding: '8px', marginBottom: '8px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.8)', color: 'var(--text-main)', fontSize: '0.85rem' }}
+                                      ></textarea>
+                                    ) : (
+                                      <input 
+                                        type="text" placeholder="Enter question prompt..."
+                                        value={q.question}
+                                        onChange={e => {
+                                          const updated = [...testModuleForm.testQuestions];
+                                          updated[qIdx].question = e.target.value;
+                                          setTestModuleForm({ ...testModuleForm, testQuestions: updated });
+                                        }}
+                                        style={{ width: '100%', padding: '8px', marginBottom: '8px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.8)', color: 'var(--text-main)', fontSize: '0.85rem' }}
                                       />
-                                    ))}
-                                  </div>
+                                    )}
 
-                                  <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-                                    <label style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Correct Answer Option:</label>
-                                    <select 
-                                      value={q.correctIndex || 0}
-                                      onChange={e => {
-                                        const updated = [...testModuleForm.testQuestions];
-                                        updated[qIdx].correctIndex = Number(e.target.value);
-                                        setTestModuleForm({ ...testModuleForm, testQuestions: updated });
-                                      }}
-                                      style={{ padding: '4px 8px', borderRadius: 'var(--radius-sm)', background: 'rgba(7,10,19,0.9)', color: 'var(--text-main)', fontSize: '0.8rem' }}
-                                    >
-                                      <option value={0}>Option 1 (A)</option>
-                                      <option value={1}>Option 2 (B)</option>
-                                      <option value={2}>Option 3 (C)</option>
-                                      <option value={3}>Option 4 (D)</option>
-                                    </select>
+                                    {/* Type Specific Fields */}
+                                    {qType === 'mcq' && (
+                                      <div>
+                                        <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, marginBottom: '4px', color: 'var(--text-muted)' }}>MCQ Options &amp; Correct Answer</label>
+                                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '8px' }}>
+                                          {(q.options || ['A', 'B', 'C', 'D']).map((opt, optIdx) => (
+                                            <input 
+                                              key={optIdx}
+                                              type="text"
+                                              value={opt}
+                                              onChange={e => {
+                                                const updated = [...testModuleForm.testQuestions];
+                                                updated[qIdx].options[optIdx] = e.target.value;
+                                                setTestModuleForm({ ...testModuleForm, testQuestions: updated });
+                                              }}
+                                              style={{ padding: '6px 10px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.8)', color: 'var(--text-main)', fontSize: '0.8rem' }}
+                                            />
+                                          ))}
+                                        </div>
+                                        <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+                                          <label style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Correct Answer Option:</label>
+                                          <select 
+                                            value={q.correctIndex || 0}
+                                            onChange={e => {
+                                              const updated = [...testModuleForm.testQuestions];
+                                              updated[qIdx].correctIndex = Number(e.target.value);
+                                              setTestModuleForm({ ...testModuleForm, testQuestions: updated });
+                                            }}
+                                            style={{ padding: '4px 8px', borderRadius: 'var(--radius-sm)', background: 'rgba(7,10,19,0.9)', color: 'var(--text-main)', fontSize: '0.8rem' }}
+                                          >
+                                            <option value={0}>Option 1 (A)</option>
+                                            <option value={1}>Option 2 (B)</option>
+                                            <option value={2}>Option 3 (C)</option>
+                                            <option value={3}>Option 4 (D)</option>
+                                          </select>
+                                        </div>
+                                      </div>
+                                    )}
+
+                                    {qType === 'true_false' && (
+                                      <div style={{ display: 'flex', gap: '12px', alignItems: 'center', margin: '8px 0' }}>
+                                        <label style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Correct Statement Value:</label>
+                                        <select 
+                                          value={q.correctIndex || 0}
+                                          onChange={e => {
+                                            const updated = [...testModuleForm.testQuestions];
+                                            updated[qIdx].correctIndex = Number(e.target.value);
+                                            setTestModuleForm({ ...testModuleForm, testQuestions: updated });
+                                          }}
+                                          style={{ padding: '4px 8px', borderRadius: 'var(--radius-sm)', background: 'rgba(7,10,19,0.9)', color: 'var(--text-main)', fontSize: '0.8rem' }}
+                                        >
+                                          <option value={0}>True</option>
+                                          <option value={1}>False</option>
+                                          <option value={2}>Not Given</option>
+                                        </select>
+                                      </div>
+                                    )}
+
+                                    {qType === 'fill_in_the_blank' && (
+                                      <div style={{ margin: '8px 0' }}>
+                                        <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, marginBottom: '4px', color: 'var(--text-muted)' }}>Exact Correct Answer Keyword *</label>
+                                        <input 
+                                          type="text" placeholder="e.g. evaporation"
+                                          value={q.correctAnswerText || ''}
+                                          onChange={e => {
+                                            const updated = [...testModuleForm.testQuestions];
+                                            updated[qIdx].correctAnswerText = e.target.value;
+                                            setTestModuleForm({ ...testModuleForm, testQuestions: updated });
+                                          }}
+                                          style={{ width: '100%', padding: '6px 10px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.8)', color: 'var(--text-main)', fontSize: '0.82rem' }}
+                                        />
+                                      </div>
+                                    )}
+
+                                    {qType === 'writing' && (
+                                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', margin: '8px 0' }}>
+                                        <div>
+                                          <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, marginBottom: '4px', color: 'var(--text-muted)' }}>Model Answer Outline / Reference Points</label>
+                                          <textarea 
+                                            rows="2" placeholder="Key points student should cover in their essay response..."
+                                            value={q.correctAnswerText || ''}
+                                            onChange={e => {
+                                              const updated = [...testModuleForm.testQuestions];
+                                              updated[qIdx].correctAnswerText = e.target.value;
+                                              setTestModuleForm({ ...testModuleForm, testQuestions: updated });
+                                            }}
+                                            style={{ width: '100%', padding: '6px 10px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.8)', color: 'var(--text-main)', fontSize: '0.82rem' }}
+                                          ></textarea>
+                                        </div>
+
+                                        <div>
+                                          <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, marginBottom: '4px', color: 'var(--text-muted)' }}>AI Evaluation Rubric &amp; Scoring Criteria</label>
+                                          <input 
+                                            type="text" placeholder="e.g. Graded on Task Achievement, Coherence, Grammar range, and Vocabulary."
+                                            value={q.explanation || ''}
+                                            onChange={e => {
+                                              const updated = [...testModuleForm.testQuestions];
+                                              updated[qIdx].explanation = e.target.value;
+                                              setTestModuleForm({ ...testModuleForm, testQuestions: updated });
+                                            }}
+                                            style={{ width: '100%', padding: '6px 10px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.8)', color: 'var(--text-main)', fontSize: '0.82rem' }}
+                                          />
+                                        </div>
+                                      </div>
+                                    )}
+
+                                    <div style={{ marginTop: '8px' }}>
+                                      <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, marginBottom: '2px', color: 'var(--text-muted)' }}>Question Explanation / Hint</label>
+                                      <input 
+                                        type="text" placeholder="Explanation for student review report..."
+                                        value={q.explanation || ''}
+                                        onChange={e => {
+                                          const updated = [...testModuleForm.testQuestions];
+                                          updated[qIdx].explanation = e.target.value;
+                                          setTestModuleForm({ ...testModuleForm, testQuestions: updated });
+                                        }}
+                                        style={{ width: '100%', padding: '6px 10px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.8)', color: 'var(--text-main)', fontSize: '0.78rem' }}
+                                      />
+                                    </div>
                                   </div>
-                                </div>
-                              ))}
+                                );
+                              })}
                             </div>
 
                             <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end', marginTop: '12px' }}>
@@ -3644,6 +3893,74 @@ const Dashboard = () => {
                         </div>
                       </div>
                     )}
+
+                    {/* AI Question Designer Assistant Modal */}
+                    {isAiPromptModalOpen && (
+                      <div style={{
+                        position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh',
+                        background: 'rgba(5, 7, 14, 0.92)', backdropFilter: 'blur(12px)',
+                        zIndex: 3000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px'
+                      }}>
+                        <div className="glass-panel" style={{ width: '100%', maxWidth: '620px', padding: '32px', borderRadius: 'var(--radius-xl)', border: '1px solid var(--secondary-color)', boxShadow: '0 0 40px rgba(34, 197, 94, 0.25)' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
+                            <h3 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 900, display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-main)' }}>
+                              <Sparkles style={{ color: 'var(--secondary-color)' }} /> ✨ AI Question Designer
+                            </h3>
+                            <button onClick={() => setIsAiPromptModalOpen(false)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}>
+                              <X size={22} />
+                            </button>
+                          </div>
+
+                          <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)', marginBottom: '16px', lineHeight: 1.5 }}>
+                            Provide detailed prompt instructions for the AI. The AI will automatically generate structured questions (MCQs, True/False, Fill-in-the-blanks, and Broad Essay Tasks) tailored for your test.
+                          </p>
+
+                          {aiMsg && (
+                            <div style={{ marginBottom: '16px', padding: '12px', borderRadius: 'var(--radius-sm)', background: 'rgba(34,197,94,0.12)', border: '1px solid var(--secondary-color)', color: 'var(--secondary-color)', fontSize: '0.88rem', fontWeight: 600 }}>
+                              {aiMsg}
+                            </div>
+                          )}
+
+                          <form onSubmit={handleGenerateAiQuestions} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                            <div>
+                              <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '6px' }}>Admin Prompt Instructions *</label>
+                              <textarea 
+                                required rows="4"
+                                placeholder="e.g. Create a diagnostic test for IELTS with proper formatting: 2 MCQs, 1 True/False/Not Given, 1 Fill in the blank, and 1 IELTS Task 2 Writing Prompt with model outline."
+                                value={aiPromptInput}
+                                onChange={e => setAiPromptInput(e.target.value)}
+                                style={{ width: '100%', padding: '12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)', fontSize: '0.9rem', lineHeight: 1.5 }}
+                              ></textarea>
+                            </div>
+
+                            <div>
+                              <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '6px' }}>Number of Questions to Generate</label>
+                              <select 
+                                value={aiNumQuestions}
+                                onChange={e => setAiNumQuestions(Number(e.target.value))}
+                                style={{ width: '100%', padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.95)', color: 'var(--text-main)' }}
+                              >
+                                <option value={4}>4 Questions (Quick Evaluation)</option>
+                                <option value={6}>6 Questions (Standard Diagnostic Test)</option>
+                                <option value={8}>8 Questions (Comprehensive Diagnostic Exam)</option>
+                                <option value={10}>10 Questions (Full Placement Mock Test)</option>
+                              </select>
+                            </div>
+
+                            <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end', marginTop: '8px' }}>
+                              <button type="button" onClick={() => setIsAiPromptModalOpen(false)} className="btn btn-secondary" style={{ padding: '10px 20px' }}>
+                                Cancel
+                              </button>
+                              <button type="submit" disabled={aiLoading} className="btn btn-primary" style={{ padding: '10px 24px', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                                {aiLoading ? <Loader2 size={16} className="spin" /> : <Sparkles size={16} />}
+                                {aiLoading ? 'AI Generating Questions...' : '✨ Generate Questions'}
+                              </button>
+                            </div>
+                          </form>
+                        </div>
+                      </div>
+                    )}
+
 
                     {/* Free Test Cards List */}
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '24px' }}>
@@ -6390,103 +6707,240 @@ const Dashboard = () => {
               <div>
                 <h3 style={{ fontSize: '1.4rem', fontWeight: 800, marginBottom: '24px' }}>Announcements Feed</h3>
 
-                {(user.role === 'teacher' || user.role === 'admin') && (
-                  <div className="glass-panel" style={{ padding: '28px', borderRadius: 'var(--radius-xl)', marginBottom: '36px' }}>
-                    <h4 style={{ fontSize: '1.15rem', fontWeight: 800, marginBottom: '16px' }}>
-                      {user.role === 'teacher' ? 'Post Notice to Assigned Batch Students' : 'Post New Notice'}
-                    </h4>
-                    {announcementMsg && <p style={{ color: 'var(--secondary-color)', fontSize: '0.9rem', marginBottom: '12px', fontWeight: 600 }}>{announcementMsg}</p>}
-                    
-                    {user.role === 'teacher' && batches.length === 0 ? (
-                      <div style={{ padding: '20px', background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: 'var(--radius-md)', color: '#EF4444', fontSize: '0.86rem', fontWeight: 600 }}>
-                        ⚠️ You have no assigned batches yet. You can only post announcements once a batch is assigned to you by the coordinator.
-                      </div>
-                    ) : (
-                      <form onSubmit={handleCreateAnnouncement} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
-                          <div>
-                            <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '4px' }}>Target Audience *</label>
-                            {user.role === 'teacher' ? (
-                              <select 
-                                disabled
-                                value="student"
-                                style={{ width: '100%', padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.95)', color: 'var(--text-main)', fontSize: '0.88rem', cursor: 'not-allowed' }}
-                              >
-                                <option value="student">🎓 Students of Selected Assigned Batch</option>
-                              </select>
-                            ) : (
-                              <select 
-                                value={announcementForm.targetRole} 
-                                onChange={e => setAnnouncementForm({ ...announcementForm, targetRole: e.target.value })}
-                                style={{ width: '100%', padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.9)', color: 'var(--text-main)', fontSize: '0.88rem' }}
-                              >
-                                <option value="all">📢 Everyone (Students &amp; Instructors)</option>
-                                <option value="student">🎓 Students Only</option>
-                                <option value="teacher">👨‍🏫 Instructors / Teachers Only</option>
-                              </select>
-                            )}
-                          </div>
-
-                          <div>
-                            <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '4px' }}>
-                              {user.role === 'teacher' ? 'Assigned Batch *' : 'Target Batch (Optional)'}
-                            </label>
+                <div className="glass-panel" style={{ padding: '28px', borderRadius: 'var(--radius-xl)', marginBottom: '36px' }}>
+                  <h4 style={{ fontSize: '1.15rem', fontWeight: 800, marginBottom: '16px' }}>
+                    Post New Notice
+                  </h4>
+                  {announcementMsg && <p style={{ color: 'var(--secondary-color)', fontSize: '0.9rem', marginBottom: '12px', fontWeight: 600 }}>{announcementMsg}</p>}
+                  
+                  {user.role === 'teacher' && batches.length === 0 ? (
+                    <div style={{ padding: '20px', background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: 'var(--radius-md)', color: '#EF4444', fontSize: '0.86rem', fontWeight: 600 }}>
+                      ⚠️ You have no assigned batches yet. You can only post announcements once a batch is assigned to you by the coordinator.
+                    </div>
+                  ) : (
+                    <form onSubmit={handleCreateAnnouncement} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '4px' }}>Target Audience *</label>
+                          {user.role === 'teacher' ? (
                             <select 
-                              required={user.role === 'teacher'}
-                              value={announcementForm.batch} 
-                              onChange={e => setAnnouncementForm({ ...announcementForm, batch: e.target.value })}
-                              style={{ width: '100%', padding: '10px', borderRadius: 'var(--radius-md)', border: user.role === 'teacher' && !announcementForm.batch ? '1px solid rgba(239, 68, 68, 0.5)' : '1px solid var(--border-color)', background: 'rgba(7,10,19,0.9)', color: 'var(--text-main)', fontSize: '0.88rem' }}
+                              disabled
+                              value="student"
+                              style={{ width: '100%', padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.95)', color: 'var(--text-main)', fontSize: '0.88rem', cursor: 'not-allowed' }}
                             >
-                              <option value="">{user.role === 'teacher' ? '-- Select Assigned Batch --' : 'All Batches'}</option>
-                              {batches.map(b => <option key={b._id} value={b._id}>{b.name}</option>)}
+                              <option value="student">🎓 Students of Selected Assigned Batch</option>
                             </select>
-                          </div>
+                          ) : (
+                            <select 
+                              value={announcementForm.targetRole} 
+                              onChange={e => setAnnouncementForm({ ...announcementForm, targetRole: e.target.value })}
+                              style={{ width: '100%', padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.9)', color: 'var(--text-main)', fontSize: '0.88rem' }}
+                            >
+                              <option value="all">📢 Everyone (All Platform Members)</option>
+                              <option value="student">🎓 Students Only</option>
+                              <option value="teacher">👨‍🏫 Instructors / Teachers Only</option>
+                            </select>
+                          )}
                         </div>
 
-                        <input 
-                          type="text" required placeholder="Notice Title"
-                          value={announcementForm.title} onChange={e => setAnnouncementForm({ ...announcementForm, title: e.target.value })}
-                          style={{ padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)' }}
-                        />
-                        <textarea 
-                          required rows="3" placeholder="Notice Body..."
-                          value={announcementForm.content} onChange={e => setAnnouncementForm({ ...announcementForm, content: e.target.value })}
-                          style={{ padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)' }}
-                        ></textarea>
-                        <button type="submit" className="btn btn-primary" style={{ padding: '10px 24px', fontWeight: 700, alignSelf: 'flex-start' }}>
-                          Post Announcement
-                        </button>
-                      </form>
-                    )}
-                  </div>
-                )}
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '4px' }}>
+                            {user.role === 'teacher' ? 'Assigned Batch *' : 'Target Batch (Optional)'}
+                          </label>
+                          <select 
+                            required={user.role === 'teacher'}
+                            value={announcementForm.batch} 
+                            onChange={e => setAnnouncementForm({ ...announcementForm, batch: e.target.value })}
+                            style={{ width: '100%', padding: '10px', borderRadius: 'var(--radius-md)', border: user.role === 'teacher' && !announcementForm.batch ? '1px solid rgba(239, 68, 68, 0.5)' : '1px solid var(--border-color)', background: 'rgba(7,10,19,0.9)', color: 'var(--text-main)', fontSize: '0.88rem' }}
+                          >
+                            <option value="">{user.role === 'teacher' ? '-- Select Assigned Batch --' : 'All Batches'}</option>
+                            {batches.map(b => <option key={b._id} value={b._id}>{b.name}</option>)}
+                          </select>
+                        </div>
+                      </div>
 
+                      <input 
+                        type="text" required placeholder="Notice Title"
+                        value={announcementForm.title} onChange={e => setAnnouncementForm({ ...announcementForm, title: e.target.value })}
+                        style={{ padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)' }}
+                      />
+                      <textarea 
+                        required rows="3" placeholder="Notice Body..."
+                        value={announcementForm.content} onChange={e => setAnnouncementForm({ ...announcementForm, content: e.target.value })}
+                        style={{ padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)' }}
+                      ></textarea>
+                      <button type="submit" className="btn btn-primary" style={{ padding: '10px 24px', fontWeight: 700, alignSelf: 'flex-start' }}>
+                        Post Announcement
+                      </button>
+                    </form>
+                  )}
+                </div>
+
+                {/* Announcement Cards List */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                   {announcements.length === 0 ? (
                     <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>No active notices at this time.</p>
                   ) : (
-                    announcements.map(notice => (
-                      <div key={notice._id} className="glass-panel" style={{ padding: '24px', borderRadius: 'var(--radius-lg)' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                          <span style={{
-                            fontSize: '0.72rem', fontWeight: 800, padding: '2px 9px', borderRadius: 'var(--radius-full)',
-                            background: notice.targetRole === 'student' ? 'rgba(59, 130, 246, 0.15)' : notice.targetRole === 'teacher' ? 'rgba(245, 158, 11, 0.15)' : 'rgba(34, 197, 94, 0.15)',
-                            color: notice.targetRole === 'student' ? '#3B82F6' : notice.targetRole === 'teacher' ? 'var(--cta-color)' : 'var(--secondary-color)'
-                          }}>
-                            {notice.targetRole === 'student' ? '🎓 Students Only' : notice.targetRole === 'teacher' ? '👨‍🏫 Instructors Only' : '📢 Everyone'}
-                          </span>
-                          <span style={{ fontSize: '0.78rem', color: 'var(--text-light)' }}>
-                            {new Date(notice.createdAt).toLocaleDateString()}
-                          </span>
+                    announcements.map(notice => {
+                      const postedById = notice.postedBy?._id || notice.postedBy;
+                      const currentUserId = user._id || user.id;
+                      const isOwner = postedById && (postedById.toString() === currentUserId.toString());
+                      const isAdmin = user.role === 'admin';
+                      const canModify = isAdmin || isOwner;
+
+                      return (
+                        <div key={notice._id} className="glass-panel" style={{ padding: '24px', borderRadius: 'var(--radius-lg)' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                              <span style={{
+                                fontSize: '0.72rem', fontWeight: 800, padding: '2px 9px', borderRadius: 'var(--radius-full)',
+                                background: notice.targetRole === 'student' ? 'rgba(59, 130, 246, 0.15)' : notice.targetRole === 'teacher' ? 'rgba(245, 158, 11, 0.15)' : 'rgba(34, 197, 94, 0.15)',
+                                color: notice.targetRole === 'student' ? '#3B82F6' : notice.targetRole === 'teacher' ? 'var(--cta-color)' : 'var(--secondary-color)'
+                              }}>
+                                {notice.targetRole === 'student' ? '🎓 Students Only' : notice.targetRole === 'teacher' ? '👨‍🏫 Instructors Only' : '📢 Everyone'}
+                              </span>
+                              {notice.batch?.name && (
+                                <span style={{ fontSize: '0.75rem', color: 'var(--text-light)', background: 'rgba(255,255,255,0.06)', padding: '2px 8px', borderRadius: '4px' }}>
+                                  Batch: {notice.batch.name}
+                                </span>
+                              )}
+                            </div>
+
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                              <span style={{ fontSize: '0.78rem', color: 'var(--text-light)' }}>
+                                {new Date(notice.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                              </span>
+
+                              {canModify && (
+                                <div style={{ display: 'flex', gap: '6px' }}>
+                                  <button
+                                    onClick={() => handleEditAnnouncementClick(notice)}
+                                    title="Edit Announcement"
+                                    style={{
+                                      padding: '4px 8px',
+                                      borderRadius: 'var(--radius-sm)',
+                                      background: 'rgba(59, 130, 246, 0.12)',
+                                      border: '1px solid rgba(59, 130, 246, 0.3)',
+                                      color: '#60a5fa',
+                                      fontSize: '0.78rem',
+                                      fontWeight: 600,
+                                      cursor: 'pointer',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '4px'
+                                    }}
+                                  >
+                                    <Edit size={13} /> Edit
+                                  </button>
+                                  <button
+                                    onClick={() => handleDeleteAnnouncement(notice._id)}
+                                    title="Delete Announcement"
+                                    style={{
+                                      padding: '4px 8px',
+                                      borderRadius: 'var(--radius-sm)',
+                                      background: 'rgba(239, 68, 68, 0.12)',
+                                      border: '1px solid rgba(239, 68, 68, 0.3)',
+                                      color: '#f87171',
+                                      fontSize: '0.78rem',
+                                      fontWeight: 600,
+                                      cursor: 'pointer',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '4px'
+                                    }}
+                                  >
+                                    <Trash2 size={13} /> Delete
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          <h4 style={{ fontSize: '1.15rem', fontWeight: 800, marginBottom: '8px', color: 'var(--text-main)' }}>{notice.title}</h4>
+                          <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)', lineHeight: 1.6, whiteSpace: 'pre-line', margin: '0 0 12px 0' }}>{notice.content}</p>
+
+                          <div style={{ fontSize: '0.78rem', color: 'var(--text-light)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <UserIcon size={12} /> Author: <strong style={{ color: 'var(--text-main)' }}>{notice.postedBy?.name || 'Academic Office'}</strong> ({notice.postedBy?.role || 'Staff'})
+                          </div>
                         </div>
-                        <h4 style={{ fontSize: '1.15rem', fontWeight: 800, marginBottom: '6px' }}>{notice.title}</h4>
-                        <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)', lineHeight: 1.6 }}>{notice.content}</p>
-                      </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
+
+                {/* Edit Announcement Modal */}
+                {editingAnnouncement && (
+                  <div style={{
+                    position: 'fixed',
+                    top: 0, left: 0, right: 0, bottom: 0,
+                    background: 'rgba(0,0,0,0.75)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    zIndex: 1000,
+                    padding: '20px'
+                  }}>
+                    <div className="glass-panel" style={{ width: '100%', maxWidth: '550px', padding: '28px', borderRadius: 'var(--radius-xl)', border: '1px solid var(--border-color)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
+                        <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800 }}>Edit Announcement</h3>
+                        <button onClick={() => setEditingAnnouncement(null)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}><X size={20} /></button>
+                      </div>
+
+                      {editAnnouncementMsg && (
+                        <div style={{ marginBottom: '14px', padding: '10px', borderRadius: 'var(--radius-sm)', background: 'rgba(34,197,94,0.1)', color: 'var(--secondary-color)', fontSize: '0.88rem' }}>
+                          {editAnnouncementMsg}
+                        </div>
+                      )}
+
+                      <form onSubmit={handleUpdateAnnouncement} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '4px' }}>Title *</label>
+                          <input 
+                            type="text" required 
+                            value={editingAnnouncement.title}
+                            onChange={e => setEditingAnnouncement({ ...editingAnnouncement, title: e.target.value })}
+                            style={{ width: '100%', padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)' }}
+                          />
+                        </div>
+
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '4px' }}>Target Audience</label>
+                          <select 
+                            value={editingAnnouncement.targetRole}
+                            onChange={e => setEditingAnnouncement({ ...editingAnnouncement, targetRole: e.target.value })}
+                            style={{ width: '100%', padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.95)', color: 'var(--text-main)' }}
+                          >
+                            <option value="all">📢 Everyone</option>
+                            <option value="student">🎓 Students Only</option>
+                            <option value="teacher">👨‍🏫 Instructors Only</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '4px' }}>Notice Content *</label>
+                          <textarea 
+                            required rows="4"
+                            value={editingAnnouncement.content}
+                            onChange={e => setEditingAnnouncement({ ...editingAnnouncement, content: e.target.value })}
+                            style={{ width: '100%', padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)' }}
+                          ></textarea>
+                        </div>
+
+                        <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', marginTop: '10px' }}>
+                          <button type="button" onClick={() => setEditingAnnouncement(null)} className="btn btn-secondary" style={{ padding: '8px 16px' }}>
+                            Cancel
+                          </button>
+                          <button type="submit" className="btn btn-primary" style={{ padding: '8px 20px', fontWeight: 700 }}>
+                            Save Changes
+                          </button>
+                        </div>
+                      </form>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
+
 
             {/* ==========================================
                 10. PAYMENTS & PAYOUTS TAB
