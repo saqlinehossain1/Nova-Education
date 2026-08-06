@@ -21,6 +21,8 @@ import FreeModules from './pages/FreeModules';
 import TakeTest from './pages/TakeTest';
 import Contact from './pages/Contact';
 
+import AIConsultantWidget from './components/AIConsultantWidget';
+
 function App() {
   return (
     <Router>
@@ -49,11 +51,15 @@ function App() {
           <Route path="/parent" element={<ParentDashboard />} />
         </Routes>
 
+        {/* Floating AI Academic Consultant Chatbot Widget */}
+        <AIConsultantWidget />
+
         {/* Universal Footer info */}
         <Footer />
       </AuthProvider>
     </Router>
   );
 }
+
 
 export default App;

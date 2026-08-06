@@ -590,9 +590,72 @@ EVALUATION DIRECTIVES:
   }
 };
 
+// @desc    AI Student Academic & Course Consultant Chatbot
+// @route   POST /api/ai/consultant
+// @access  Public
+const consultWithAI = async (req, res) => {
+  try {
+    const { message } = req.body;
+
+    if (!message || typeof message !== 'string') {
+      return res.status(400).json({ message: 'User message is required.' });
+    }
+
+    // Fetch published courses from DB to give AI fresh accurate pricing and course info
+    let coursesList = [];
+    try {
+      coursesList = await Course.find({ isTestModule: { $ne: true } }).select('title price duration description features');
+    } catch (e) {
+      console.warn('Could not load dynamic courses for consultant prompt:', e.message);
+    }
+
+    const availableCoursesText = coursesList.length > 0
+      ? coursesList.map(c => `- ${c.title}: ${c.price} BDT. ${c.description}`).join('\n')
+      : `- Spoken & Basic English Foundation Course: 3,490 BDT. Build core grammar, vocabulary, and sentence construction.
+- IELTS Regular Program: 8,490 BDT. Comprehensive 3-month preparation covering all 4 modules with 15 full mock exams.
+- IELTS Crash Course: 5,990 BDT. Intensive 6-week strategy booster with 8 mock tests.
+- Private University Admission Mock Program: 4,500 BDT. Math, English, and Analytical Reasoning.`;
+
+    const systemPrompt = `You are Nova AI — the Senior Academic Advisor & Course Consultant at Nova Education.
+Your role is to help visiting students analyze their current English proficiency, study goals, exam timelines, or grammar concerns and recommend the ideal preparation path.
+
+OFFICIAL NOVA EDUCATION COURSES CATALOG:
+${availableCoursesText}
+
+CONSULTATION GUIDELINES:
+1. Provide a warm, professional, and highly encouraging response.
+2. Structure your reply clearly:
+   - **Analysis of Your Situation**: Brief feedback on their current level or goal.
+   - **Recommended Roadmap**: 2-3 key action steps for their study plan.
+   - **Best Nova Education Course**: Specific course recommendation with price (in BDT) and key benefits.
+3. Keep the advice concise, engaging, and easy to read (use bold headings and bullet points).
+4. Do not invent non-existent courses or false promises.
+
+STUDENT QUESTION / SITUATION:
+"${message}"`;
+
+    let aiReply = '';
+    try {
+      aiReply = await callAIModel(systemPrompt);
+    } catch (err) {
+      aiReply = `Thank you for sharing your goal! Based on your requirement, if you need strong foundation in grammar and vocabulary, we recommend our **Spoken & Basic English Foundation Course (3,490 BDT)**. If you are preparing for IELTS within 2-3 months, our **IELTS Regular Program (8,490 BDT)** or **IELTS Crash Course (5,990 BDT)** will be ideal for achieving Band 7.5+!`;
+    }
+
+    res.json({
+      success: true,
+      reply: aiReply
+    });
+  } catch (error) {
+    console.error('Error in AI consultant endpoint:', error);
+    res.status(500).json({ message: 'Server error processing AI consultation' });
+  }
+};
+
 module.exports = {
   generateQuestionsWithAI,
   gradeTestWithAI,
-  checkTestAttempt
+  checkTestAttempt,
+  consultWithAI
 };
+
 
