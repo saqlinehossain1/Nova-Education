@@ -141,6 +141,9 @@ const TakeTest = () => {
   const [isEvaluating, setIsEvaluating] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [aiReport, setAiReport] = useState(null);
+  const [isRateLimited, setIsRateLimited] = useState(false);
+  const [rateLimitMessage, setRateLimitMessage] = useState('');
+
   
   const [allCourses, setAllCourses] = useState([]);
   const [selectedCourseForEnroll, setSelectedCourseForEnroll] = useState(null);
@@ -239,56 +242,27 @@ const TakeTest = () => {
       });
 
       const data = await response.json();
+
+      if (response.status === 429 || data.rateLimited) {
+        setIsRateLimited(true);
+        setRateLimitMessage(data.message || 'You have already completed your 1 allowed free AI diagnostic test on this device/IP address.');
+        setIsSubmitted(true);
+        return;
+      }
+
       if (response.ok && data.success) {
         setAiReport(data);
       } else {
         throw new Error(data.message || 'AI Grading failed');
       }
     } catch (err) {
-      console.warn('AI Grading API call error, computing local evaluation:', err);
-      // Fallback local calculation
-      let totalObtained = 0;
-      let totalMax = 0;
-      activeQuestions.forEach(q => {
-        const qId = q.id;
-        const qType = q.questionType || 'mcq';
-        const maxM = q.maxMarks || 1;
-        totalMax += maxM;
-        const ans = userAnswers[qId];
-        if (qType === 'mcq' || qType === 'true_false') {
-          if (Number(ans) === Number(q.correctIndex)) totalObtained += maxM;
-        } else if (qType === 'fill_in_the_blank') {
-          if (String(ans || '').trim().toLowerCase() === String(q.correctAnswerText || '').trim().toLowerCase()) totalObtained += maxM;
-        } else if (qType === 'writing') {
-          if (String(ans || '').trim().length >= 40) totalObtained += Math.round(maxM * 0.7);
-        }
-      });
-      const pct = Math.round((totalObtained / (totalMax || 1)) * 100);
-      setAiReport({
-        success: true,
-        candidateName: studentInfo.name,
-        testTitle,
-        scoreData: {
-          obtainedMarks: totalObtained,
-          maxMarks: totalMax,
-          percentage: pct,
-          estimatedBand: pct >= 70 ? 'Band 7.0 - 7.5' : 'Band 6.0 - 6.5',
-          performanceTier: pct >= 70 ? 'Upper Intermediate' : 'Intermediate Foundation',
-          recommendation: pct >= 70 ? 'IELTS Regular Program' : 'Spoken & Basic English Foundation'
-        },
-        writingEvaluations: [],
-        overallDiagnosticReport: {
-          summary: `You scored ${totalObtained} out of ${totalMax} (${pct}%). Great diagnostic effort!`,
-          keyStrengths: ['Completed diagnostic test', 'Engaged with assessment questions'],
-          focusAreas: ['Practice vocabulary and academic writing skills'],
-          recommendedCourse: pct >= 70 ? 'IELTS Regular Program' : 'Spoken & Basic English Foundation'
-        }
-      });
+      console.warn('AI Grading API call error:', err);
     } finally {
       setIsEvaluating(false);
       setIsSubmitted(true);
     }
   };
+
 
   const currentQ = activeQuestions[currentQuestionIndex] || activeQuestions[0];
   const qType = currentQ?.questionType || 'mcq';
@@ -582,6 +556,58 @@ const TakeTest = () => {
 
             </div>
           </div>
+        ) : isRateLimited ? (
+
+          /* ==========================================
+              RATE LIMIT / 1 FREE TEST PER DEVICE VIEW
+             ========================================== */
+          <div style={{ maxWidth: '780px', margin: '0 auto' }}>
+            <div className="glass-panel" style={{ padding: '48px 40px', borderRadius: 'var(--radius-xl)', textAlign: 'center', border: '1.5px solid #EF4444' }}>
+              <div style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '6px 18px',
+                borderRadius: 'var(--radius-full)',
+                background: 'rgba(239, 68, 68, 0.15)',
+                border: '1px solid #EF4444',
+                color: '#EF4444',
+                fontSize: '0.85rem',
+                fontWeight: 800,
+                marginBottom: '24px'
+              }}>
+                <AlertTriangle size={18} /> FREE AI EVALUATION LIMIT REACHED (1/1 Attempt)
+              </div>
+
+              <h1 style={{ fontSize: '2rem', fontWeight: 900, marginBottom: '16px', color: 'var(--text-main)' }}>
+                1 Free Evaluation Allowed Per Device / IP
+              </h1>
+
+              <p style={{ color: 'var(--text-muted)', fontSize: '0.98rem', lineHeight: 1.6, marginBottom: '32px', maxWidth: '620px', margin: '0 auto 32px' }}>
+                {rateLimitMessage || 'You have already used your 1 free AI diagnostic test attempt on this device or network IP address. To unlock unlimited practice tests, full mock exams, and personalized tutor feedback, please enroll in one of our preparation programs!'}
+              </p>
+
+              <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-lg)', padding: '24px', textAlign: 'left', marginBottom: '36px' }}>
+                <div style={{ fontSize: '0.75rem', color: 'var(--secondary-color)', fontWeight: 700, textTransform: 'uppercase' }}>Recommended Preparation Program</div>
+                <h3 style={{ fontSize: '1.25rem', fontWeight: 800, margin: '4px 0 8px 0' }}>Spoken &amp; Basic English Foundation / IELTS Preparation</h3>
+                <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', margin: 0 }}>Enrolled students receive unlimited access to AI diagnostic evaluations, full mock tests, lecture slides, and live instructor sessions.</p>
+              </div>
+
+              <div style={{ display: 'flex', gap: '16px', justifyContent: 'center', flexWrap: 'wrap' }}>
+                <button 
+                  onClick={() => openEnrollModal(getIeltsRegularCourse())} 
+                  className="btn btn-cta" 
+                  style={{ padding: '12px 28px', fontWeight: 800 }}
+                >
+                  View Preparation Programs &amp; Enroll →
+                </button>
+
+                <Link to="/free-modules" className="btn btn-secondary" style={{ textDecoration: 'none' }}>
+                  Back to Free Modules Overview
+                </Link>
+              </div>
+            </div>
+          </div>
         ) : (
 
           /* ==========================================
@@ -589,6 +615,7 @@ const TakeTest = () => {
              ========================================== */
           <div style={{ maxWidth: '880px', margin: '0 auto' }}>
             <div className="glass-panel" style={{ padding: '48px 40px', borderRadius: 'var(--radius-xl)', textAlign: 'center', border: '1.5px solid var(--border-color)' }}>
+
               
               {/* Header Badge */}
               <div style={{

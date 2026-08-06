@@ -1,4 +1,6 @@
 const Course = require('../models/Course');
+const TestAttempt = require('../models/TestAttempt');
+
 
 const GROQ_API_KEY = process.env.GROQ_API_KEY || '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';
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || 'AQ.Ab8RN6I9Sdx_-padDCwc62VHGl-fQd2sp7mZbTo8pBvMLxL4qQ';
@@ -294,6 +296,33 @@ JSON ARRAY SCHEMA FORMAT:
   }
 };
 
+// @desc    Check if device/IP has already taken a free test
+// @route   GET /api/ai/check-attempt
+// @access  Public
+const checkTestAttempt = async (req, res) => {
+  try {
+    const clientIP = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket?.remoteAddress || req.ip || '127.0.0.1';
+    const email = req.query.email ? req.query.email.trim().toLowerCase() : '';
+
+    const existingAttempt = await TestAttempt.findOne({
+      $or: [
+        { ipAddress: clientIP },
+        ...(email ? [{ email }] : [])
+      ]
+    });
+
+    res.json({
+      hasTakenTest: !!existingAttempt,
+      attemptDetails: existingAttempt ? {
+        attemptedAt: existingAttempt.attemptedAt,
+        testTitle: existingAttempt.testTitle
+      } : null
+    });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
 // @desc    Auto-grade Test & Evaluate Broad Writing Answers using AI
 // @route   POST /api/ai/grade-test
 // @access  Public / Candidate
@@ -305,7 +334,43 @@ const gradeTestWithAI = async (req, res) => {
       return res.status(400).json({ message: 'No test questions provided for grading.' });
     }
 
+    // Extract Client IP address & Candidate Email
+    const clientIP = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket?.remoteAddress || req.ip || '127.0.0.1';
+    const candidateEmail = candidateInfo?.email ? candidateInfo.email.trim().toLowerCase() : '';
+
+    // Check if IP address or Email has already completed a free test attempt
+    const isAdminOrTeacher = req.user && (req.user.role === 'admin' || req.user.role === 'teacher');
+    
+    if (!isAdminOrTeacher) {
+      const existingAttempt = await TestAttempt.findOne({
+        $or: [
+          { ipAddress: clientIP },
+          ...(candidateEmail ? [{ email: candidateEmail }] : [])
+        ]
+      });
+
+      if (existingAttempt) {
+        return res.status(429).json({
+          success: false,
+          rateLimited: true,
+          message: 'You have already completed your 1 allowed free AI diagnostic test on this device/IP address. To unlock unlimited practice tests, please enroll in one of our preparation courses!'
+        });
+      }
+    }
+
+    // Record this attempt in DB
+    try {
+      await TestAttempt.create({
+        ipAddress: clientIP,
+        email: candidateEmail || 'guest@nova.edu',
+        testTitle: testTitle || 'Diagnostic Test'
+      });
+    } catch (dbErr) {
+      console.warn('Attempt logging error:', dbErr.message);
+    }
+
     const answers = studentAnswers || {};
+
     let totalObtainedMarks = 0;
     let totalPossibleMaxMarks = 0;
 
@@ -527,5 +592,7 @@ EVALUATION DIRECTIVES:
 
 module.exports = {
   generateQuestionsWithAI,
-  gradeTestWithAI
+  gradeTestWithAI,
+  checkTestAttempt
 };
+

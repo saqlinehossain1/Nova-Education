@@ -1,12 +1,16 @@
 const express = require('express');
 const router = express.Router();
-const { generateQuestionsWithAI, gradeTestWithAI } = require('../controllers/aiController');
+const { generateQuestionsWithAI, gradeTestWithAI, checkTestAttempt } = require('../controllers/aiController');
 const { protect, authorize } = require('../middleware/authMiddleware');
 
 // Route for Admin/Teacher to generate test questions using AI
 router.post('/generate-questions', protect, authorize('teacher', 'admin'), generateQuestionsWithAI);
 
+// Route for Students/Candidates to check attempt status
+router.get('/check-attempt', checkTestAttempt);
+
 // Route for Students/Candidates to submit test for AI grading & broad writing evaluation
 router.post('/grade-test', gradeTestWithAI);
 
 module.exports = router;
+
