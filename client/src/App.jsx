@@ -1,5 +1,5 @@
-import React from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import React, { useEffect } from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import BackgroundEffect from './components/BackgroundEffect';
 import Navbar from './components/Navbar';
@@ -23,9 +23,47 @@ import Contact from './pages/Contact';
 
 import AIConsultantWidget from './components/AIConsultantWidget';
 
+// Route specific page titles
+const routeTitles = {
+  '/': 'Nova Education | Next-Gen Learning & Academic Management Platform',
+  '/courses': 'Courses Catalog | Nova Education',
+  '/free-modules': 'Free Evaluation Tests | Nova Education',
+  '/contact': 'Contact & Support Desk | Nova Education',
+  '/success': 'Registration Success | Nova Education',
+  '/login': 'Account Login | Nova Education',
+  '/student-forum': 'Student Forum | Nova Education',
+  '/teacher-forum': 'Teacher & Faculty Portal | Nova Education',
+  '/dashboard': 'Student Portal & Dashboard | Nova Education',
+  '/parent': 'Parent Monitoring Desk | Nova Education',
+};
+
+const PageTitleHandler = () => {
+  const location = useLocation();
+
+  useEffect(() => {
+    const path = location.pathname;
+    let title = routeTitles[path];
+
+    if (!title) {
+      if (path.startsWith('/take-test/')) {
+        title = 'Online Exam & Assessment | Nova Education';
+      } else if (path.startsWith('/courses/')) {
+        title = 'Course Details | Nova Education';
+      } else {
+        title = 'Nova Education | Next-Gen Learning & Academic Management Platform';
+      }
+    }
+
+    document.title = title;
+  }, [location]);
+
+  return null;
+};
+
 function App() {
   return (
     <Router>
+      <PageTitleHandler />
       <ScrollToTop />
       <AuthProvider>
         {/* Animated grid canvas & pointer shadows */}

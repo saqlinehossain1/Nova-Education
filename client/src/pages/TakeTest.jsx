@@ -701,7 +701,6 @@ const TakeTest = () => {
                             {(we.strengths || []).map((s, sIdx) => <li key={sIdx}>{s}</li>)}
                           </ul>
                         </div>
-
                         <div style={{ background: 'rgba(239, 68, 68, 0.08)', padding: '12px', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(239, 68, 68, 0.2)' }}>
                           <strong style={{ color: '#EF4444', fontSize: '0.82rem', display: 'block', marginBottom: '4px' }}>🎯 Areas for Improvement:</strong>
                           <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
@@ -711,6 +710,90 @@ const TakeTest = () => {
                       </div>
                     </div>
                   ))}
+                </div>
+              )}
+
+              {/* ==========================================
+                  OBJECTIVE QUESTIONS FEEDBACK & WRONG ANSWERS REVIEW
+                 ========================================== */}
+              {aiReport?.questionResults && aiReport.questionResults.length > 0 && (
+                <div style={{ textAlign: 'left', marginBottom: '40px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
+                    <h3 style={{ fontSize: '1.3rem', fontWeight: 900, display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-main)', margin: 0 }}>
+                      <CheckCircle2 style={{ color: 'var(--secondary-color)' }} /> 🎯 Objective Questions Feedback &amp; Wrong Answers Review
+                    </h3>
+                    <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+                      Correct: <strong style={{ color: 'var(--secondary-color)' }}>{aiReport.questionResults.filter(q => q.isCorrect).length}</strong> / {aiReport.questionResults.length} Questions
+                    </span>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                    {aiReport.questionResults.map((qr, qIdx) => {
+                      const isWrong = !qr.isCorrect;
+
+                      return (
+                        <div 
+                          key={qIdx} 
+                          style={{ 
+                            background: isWrong ? 'rgba(239, 68, 68, 0.05)' : 'rgba(34, 197, 94, 0.04)', 
+                            border: `1.5px solid ${isWrong ? 'rgba(239, 68, 68, 0.3)' : 'rgba(34, 197, 94, 0.25)'}`, 
+                            borderRadius: 'var(--radius-lg)', 
+                            padding: '20px' 
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px', gap: '12px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                              <span style={{ 
+                                background: isWrong ? 'rgba(239, 68, 68, 0.2)' : 'rgba(34, 197, 94, 0.2)', 
+                                color: isWrong ? '#EF4444' : '#22C55E', 
+                                padding: '3px 10px', 
+                                borderRadius: 'var(--radius-full)', 
+                                fontSize: '0.78rem', 
+                                fontWeight: 800 
+                              }}>
+                                {isWrong ? '❌ WRONG ANSWER' : '✅ CORRECT'}
+                              </span>
+                              <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                                Question #{qIdx + 1} ({qr.questionType ? qr.questionType.toUpperCase() : 'OBJECTIVE'})
+                              </span>
+                            </div>
+
+                            <span style={{ fontSize: '0.85rem', fontWeight: 800, color: isWrong ? '#EF4444' : '#22C55E' }}>
+                              {qr.marksEarned} / {qr.maxMarks} Marks
+                            </span>
+                          </div>
+
+                          <h4 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-main)', marginBottom: '14px', lineHeight: 1.5 }}>
+                            {qr.question}
+                          </h4>
+
+                          {/* Answer Comparison Box */}
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '12px' }}>
+                            <div style={{ background: isWrong ? 'rgba(239, 68, 68, 0.1)' : 'rgba(34, 197, 94, 0.1)', padding: '10px 14px', borderRadius: 'var(--radius-sm)', border: `1px solid ${isWrong ? 'rgba(239, 68, 68, 0.2)' : 'rgba(34, 197, 94, 0.2)'}` }}>
+                              <span style={{ fontSize: '0.72rem', textTransform: 'uppercase', fontWeight: 700, color: isWrong ? '#EF4444' : 'var(--secondary-color)', display: 'block', marginBottom: '2px' }}>Your Selected Answer:</span>
+                              <strong style={{ fontSize: '0.88rem', color: isWrong ? '#F87171' : '#4ADE80' }}>
+                                {qr.studentAnswer || 'Not Answered'}
+                              </strong>
+                            </div>
+
+                            <div style={{ background: 'rgba(34, 197, 94, 0.1)', padding: '10px 14px', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(34, 197, 94, 0.2)' }}>
+                              <span style={{ fontSize: '0.72rem', textTransform: 'uppercase', fontWeight: 700, color: 'var(--secondary-color)', display: 'block', marginBottom: '2px' }}>Correct Answer:</span>
+                              <strong style={{ fontSize: '0.88rem', color: '#4ADE80' }}>
+                                {qr.correctAnswer}
+                              </strong>
+                            </div>
+                          </div>
+
+                          {/* Explanation & Feedback */}
+                          {qr.explanation && (
+                            <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', lineHeight: 1.5, background: 'rgba(7,10,19,0.7)', padding: '10px 14px', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(255,255,255,0.05)' }}>
+                              <strong style={{ color: 'var(--secondary-color)' }}>💡 Explanation &amp; Feedback:</strong> {qr.explanation}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
 

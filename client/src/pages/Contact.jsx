@@ -41,7 +41,7 @@ const FAQItem = ({ question, answer }) => {
         style={{ 
           padding: '18px 22px', 
           display: 'flex', 
-          justify: 'space-between', 
+          justifyContent: 'space-between', 
           alignItems: 'center', 
           cursor: 'pointer',
           userSelect: 'none'

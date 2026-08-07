@@ -7,6 +7,9 @@ const GEMINI_API_KEY = process.env.GEMINI_API_KEY || 'AQ.Ab8RN6I9Sdx_-padDCwc62V
 
 // Helper to query GROQ / Gemini AI APIs
 const callAIModel = async (promptText) => {
+  let isTokenOrQuotaExceeded = false;
+  let lastErrorMessage = '';
+
   // 1. Try GROQ API (Blazing fast LLaMA 3.3 70B Versatile)
   if (GROQ_API_KEY) {
     const groqModels = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'mixtral-8x7b-32768'];
@@ -31,6 +34,13 @@ const callAIModel = async (promptText) => {
           if (content) {
             return content;
           }
+        } else {
+          const errData = await response.json().catch(() => ({}));
+          const errMsg = errData.error?.message || response.statusText || '';
+          if (response.status === 429 || response.status === 413 || /rate|token|quota|limit|exceeded/i.test(errMsg)) {
+            isTokenOrQuotaExceeded = true;
+          }
+          lastErrorMessage = errMsg;
         }
       } catch (err) {
         console.warn(`GROQ model ${model} error:`, err.message);
@@ -57,13 +67,24 @@ const callAIModel = async (promptText) => {
         if (candidateText) {
           return candidateText;
         }
+      } else {
+        const errData = await response.json().catch(() => ({}));
+        const errMsg = errData.error?.message || response.statusText || '';
+        if (response.status === 429 || response.status === 413 || /rate|token|quota|limit|exceeded/i.test(errMsg)) {
+          isTokenOrQuotaExceeded = true;
+        }
+        lastErrorMessage = errMsg;
       }
     } catch (err) {
       console.warn(`Gemini model ${model} error:`, err.message);
     }
   }
 
-  throw new Error('AI API call returned no response from GROQ or Gemini.');
+  const err = new Error(isTokenOrQuotaExceeded 
+    ? 'AI API daily token or quota limit reached.' 
+    : `AI API call returned no response from GROQ or Gemini. ${lastErrorMessage}`);
+  err.isTokenLimit = isTokenOrQuotaExceeded;
+  throw err;
 };
 
 
@@ -176,112 +197,132 @@ JSON ARRAY SCHEMA FORMAT:
       console.warn('AI model API call error, falling back to smart dynamic generator:', apiErr.message);
     }
 
-    // Fallback dynamic generator if API call or JSON extraction failed
-    if (!generatedQuestions || !Array.isArray(generatedQuestions) || generatedQuestions.length === 0) {
+    // Fallback dynamic generator if API call or JSON extraction failed or returned fewer questions than requested
+    if (!generatedQuestions || !Array.isArray(generatedQuestions) || generatedQuestions.length < count) {
       const isIelts = (promptInput + ' ' + titleContext).toLowerCase().includes('ielts');
 
-      if (isIelts) {
-        generatedQuestions = [
-          {
-            questionType: 'mcq',
-            question: "Select the sentence with correct subject-verb agreement for academic writing:",
-            options: [
-              "A) Neither the tutor nor the students was ready for the mock exam.",
-              "B) Neither the tutor nor the students were ready for the mock exam.",
-              "C) Neither the tutor nor the students is ready for the mock exam.",
-              "D) Neither the tutor nor the students has been ready."
-            ],
-            correctIndex: 1,
-            correctAnswerText: "",
-            explanation: "When subjects are joined by 'neither... nor...', the verb agrees with the subject closest to it ('students' -> 'were').",
-            maxMarks: 1
-          },
-          {
-            questionType: 'true_false',
-            question: "Statement: According to IELTS Reading conventions, if a passage implies an idea but does not explicitly state it, the answer is 'False'.",
-            options: ["True", "False", "Not Given"],
-            correctIndex: 1,
-            correctAnswerText: "",
-            explanation: "If information is contradicted it is False; if it is not explicitly stated or logically verifiable, it is 'Not Given'.",
-            maxMarks: 1
-          },
-          {
-            questionType: 'fill_in_the_blank',
-            question: "Choose the exact academic vocabulary word: 'The researcher presented empirical data to _____ her hypothesis.'",
-            options: [],
-            correctIndex: 0,
-            correctAnswerText: "substantiate",
-            explanation: "'Substantiate' means to provide evidence to support or prove the truth of a claim.",
-            maxMarks: 1
-          },
-          {
-            questionType: 'mcq',
-            question: "In IELTS Listening, if a speaker says 'We scheduled the seminar for Tuesday, but let's push it to Friday', what is the final confirmed day?",
-            options: ["A) Tuesday", "B) Wednesday", "C) Friday", "D) Saturday"],
-            correctIndex: 2,
-            correctAnswerText: "",
-            explanation: "The speaker mentions Tuesday as a distractor and explicitly confirms Friday as the final day.",
-            maxMarks: 1
-          },
-          {
-            questionType: 'fill_in_the_blank',
-            question: "Fill in the correct connector: 'The candidate performed well in Speaking; _____, her Writing score required improvement.'",
-            options: [],
-            correctIndex: 0,
-            correctAnswerText: "however",
-            explanation: "'However' is the appropriate conjunctive adverb to signal contrast between speaking and writing scores.",
-            maxMarks: 1
-          },
-          {
-            questionType: 'writing',
-            question: "IELTS Writing Task 2 Diagnostic Prompt: 'Some people argue that online learning is more effective than traditional classroom education, while others disagree. Discuss both views and give your opinion.' (Write at least 150 words)",
-            options: [],
-            correctIndex: 0,
-            correctAnswerText: "Model Outline: Paraphrase prompt, present both perspectives (flexibility vs face-to-face interaction), state clear personal stance, and conclude.",
-            explanation: "Evaluated by AI on Task Achievement, Coherence & Cohesion, Lexical Resource, and Grammatical Range.",
-            maxMarks: 10
-          }
-        ];
-      } else {
-        generatedQuestions = [
-          {
-            questionType: 'mcq',
-            question: "If 4x - 5 = 19, what is the value of 2x + 3?",
-            options: ["A) 15", "B) 12", "C) 17", "D) 19"],
-            correctIndex: 0,
-            correctAnswerText: "",
-            explanation: "Solving 4x - 5 = 19 gives 4x = 24 => x = 6. Then 2(6) + 3 = 15.",
-            maxMarks: 1
-          },
-          {
-            questionType: 'true_false',
-            question: "Statement: In private university admission tests, a negative marking penalty applies to unanswered questions.",
-            options: ["True", "False", "Not Given"],
-            correctIndex: 1,
-            correctAnswerText: "",
-            explanation: "Unanswered questions receive 0 marks without negative deduction penalty.",
-            maxMarks: 1
-          },
-          {
-            questionType: 'fill_in_the_blank',
-            question: "Identify the antonym of 'PRAGMATIC' in academic English: _____.",
-            options: [],
-            correctIndex: 0,
-            correctAnswerText: "theoretical",
-            explanation: "'Pragmatic' means practical and realistic, so its direct antonym is 'theoretical' or 'idealistic'.",
-            maxMarks: 1
-          },
-          {
-            questionType: 'writing',
-            question: "University Admission Analytical Writing Prompt: 'Explain why you wish to pursue your chosen academic degree and how your leadership skills will contribute to campus life.' (Write at least 100 words)",
-            options: [],
-            correctIndex: 0,
-            correctAnswerText: "Structure: Statement of academic goal, background preparation, leadership example, university contribution.",
-            explanation: "Evaluated on clarity of purpose, vocabulary, structure, and persuasive impact.",
-            maxMarks: 10
-          }
-        ];
+      const ieltsBase = [
+        {
+          questionType: 'mcq',
+          question: "Select the sentence with correct subject-verb agreement for academic writing:",
+          options: [
+            "A) Neither the tutor nor the students was ready for the mock exam.",
+            "B) Neither the tutor nor the students were ready for the mock exam.",
+            "C) Neither the tutor nor the students is ready for the mock exam.",
+            "D) Neither the tutor nor the students has been ready."
+          ],
+          correctIndex: 1,
+          correctAnswerText: "",
+          explanation: "When subjects are joined by 'neither... nor...', the verb agrees with the subject closest to it ('students' -> 'were').",
+          maxMarks: 1
+        },
+        {
+          questionType: 'true_false',
+          question: "Statement: According to IELTS Reading conventions, if a passage implies an idea but does not explicitly state it, the answer is 'False'.",
+          options: ["True", "False", "Not Given"],
+          correctIndex: 1,
+          correctAnswerText: "",
+          explanation: "If information is contradicted it is False; if it is not explicitly stated or logically verifiable, it is 'Not Given'.",
+          maxMarks: 1
+        },
+        {
+          questionType: 'fill_in_the_blank',
+          question: "Choose the exact academic vocabulary word: 'The researcher presented empirical data to _____ her hypothesis.'",
+          options: [],
+          correctIndex: 0,
+          correctAnswerText: "substantiate",
+          explanation: "'Substantiate' means to provide evidence to support or prove the truth of a claim.",
+          maxMarks: 1
+        },
+        {
+          questionType: 'mcq',
+          question: "In IELTS Listening, if a speaker says 'We scheduled the seminar for Tuesday, but let's push it to Friday', what is the final confirmed day?",
+          options: ["A) Tuesday", "B) Wednesday", "C) Friday", "D) Saturday"],
+          correctIndex: 2,
+          correctAnswerText: "",
+          explanation: "The speaker mentions Tuesday as a distractor and explicitly confirms Friday as the final day.",
+          maxMarks: 1
+        },
+        {
+          questionType: 'fill_in_the_blank',
+          question: "Fill in the correct connector: 'The candidate performed well in Speaking; _____, her Writing score required improvement.'",
+          options: [],
+          correctIndex: 0,
+          correctAnswerText: "however",
+          explanation: "'However' is the appropriate conjunctive adverb to signal contrast between speaking and writing scores.",
+          maxMarks: 1
+        },
+        {
+          questionType: 'writing',
+          question: "IELTS Writing Task 2 Diagnostic Prompt: 'Some people argue that online learning is more effective than traditional classroom education, while others disagree. Discuss both views and give your opinion.' (Write at least 150 words)",
+          options: [],
+          correctIndex: 0,
+          correctAnswerText: "Model Outline: Paraphrase prompt, present both perspectives (flexibility vs face-to-face interaction), state clear personal stance, and conclude.",
+          explanation: "Evaluated by AI on Task Achievement, Coherence & Cohesion, Lexical Resource, and Grammatical Range.",
+          maxMarks: 10
+        }
+      ];
+
+      const varsityBase = [
+        {
+          questionType: 'mcq',
+          question: "If 4x - 5 = 19, what is the value of 2x + 3?",
+          options: ["A) 15", "B) 12", "C) 17", "D) 19"],
+          correctIndex: 0,
+          correctAnswerText: "",
+          explanation: "Solving 4x - 5 = 19 gives 4x = 24 => x = 6. Then 2(6) + 3 = 15.",
+          maxMarks: 1
+        },
+        {
+          questionType: 'true_false',
+          question: "Statement: In private university admission tests, a negative marking penalty applies to unanswered questions.",
+          options: ["True", "False", "Not Given"],
+          correctIndex: 1,
+          correctAnswerText: "",
+          explanation: "Unanswered questions receive 0 marks without negative deduction penalty.",
+          maxMarks: 1
+        },
+        {
+          questionType: 'fill_in_the_blank',
+          question: "Identify the antonym of 'PRAGMATIC' in academic English: _____.",
+          options: [],
+          correctIndex: 0,
+          correctAnswerText: "theoretical",
+          explanation: "'Pragmatic' means practical and realistic, so its direct antonym is 'theoretical' or 'idealistic'.",
+          maxMarks: 1
+        },
+        {
+          questionType: 'mcq',
+          question: "If A is taller than B, and B is taller than C, which statement MUST be true?",
+          options: ["A) C is taller than A", "B) A is taller than C", "C) B is the tallest", "D) A and C are equal height"],
+          correctIndex: 1,
+          correctAnswerText: "",
+          explanation: "Transitive property: A > B and B > C implies A > C.",
+          maxMarks: 1
+        },
+        {
+          questionType: 'writing',
+          question: "University Admission Analytical Writing Prompt: 'Explain why you wish to pursue your chosen academic degree and how your leadership skills will contribute to campus life.' (Write at least 100 words)",
+          options: [],
+          correctIndex: 0,
+          correctAnswerText: "Structure: Statement of academic goal, background preparation, leadership example, university contribution.",
+          explanation: "Evaluated on clarity of purpose, vocabulary, structure, and persuasive impact.",
+          maxMarks: 10
+        }
+      ];
+
+      const pool = isIelts ? ieltsBase : varsityBase;
+      const resultPool = (generatedQuestions && generatedQuestions.length > 0) ? generatedQuestions : [];
+
+      while (resultPool.length < count) {
+        const item = pool[resultPool.length % pool.length];
+        const setNum = Math.floor(resultPool.length / pool.length) + 1;
+        resultPool.push({
+          ...item,
+          question: setNum > 1 ? `${item.question} (Variant Q${resultPool.length + 1})` : item.question
+        });
       }
+      generatedQuestions = resultPool.slice(0, count);
     }
 
     res.json({
@@ -638,7 +679,18 @@ STUDENT QUESTION / SITUATION:
     try {
       aiReply = await callAIModel(systemPrompt);
     } catch (err) {
-      aiReply = `Thank you for sharing your goal! Based on your requirement, if you need strong foundation in grammar and vocabulary, we recommend our **Spoken & Basic English Foundation Course (3,490 BDT)**. If you are preparing for IELTS within 2-3 months, our **IELTS Regular Program (8,490 BDT)** or **IELTS Crash Course (5,990 BDT)** will be ideal for achieving Band 7.5+!`;
+      console.warn('AI Consultant API call exception:', err.message);
+
+      if (err.isTokenLimit || /token|quota|rate|limit|exceeded|429/i.test(err.message || '')) {
+        return res.status(429).json({
+          success: false,
+          isTokenLimit: true,
+          message: '⚠️ AI daily token limit reached. Please try again later.',
+          reply: '⚠️ **AI Daily Token Limit Reached**\n\nThe AI Academic Consultant has reached its maximum daily usage/token limit. Please try again later, or contact our support team directly via WhatsApp/Call at **01330063423** for instant course advice!'
+        });
+      }
+
+      aiReply = `Thank you for sharing your goal! Our AI consultant is currently experiencing high demand. Based on your requirement, if you need a strong foundation in grammar and vocabulary, we recommend our **Spoken & Basic English Foundation Course (3,490 BDT)**. If you are preparing for IELTS within 2-3 months, our **IELTS Regular Program (8,490 BDT)** or **IELTS Crash Course (5,990 BDT)** will be ideal for achieving Band 7.5+!`;
     }
 
     res.json({
@@ -647,7 +699,10 @@ STUDENT QUESTION / SITUATION:
     });
   } catch (error) {
     console.error('Error in AI consultant endpoint:', error);
-    res.status(500).json({ message: 'Server error processing AI consultation' });
+    res.status(500).json({ 
+      success: false,
+      message: 'AI Service currently unavailable. Please try again later or contact support directly on WhatsApp: 01330063423.' 
+    });
   }
 };
 

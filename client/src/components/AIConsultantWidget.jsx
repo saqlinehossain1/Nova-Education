@@ -77,17 +77,22 @@ const AIConsultantWidget = () => {
       const data = await response.json();
       if (response.ok && data.reply) {
         setMessages(prev => [...prev, { sender: 'ai', text: data.reply }]);
+      } else if (response.status === 429 || data.isTokenLimit) {
+        setMessages(prev => [...prev, { 
+          sender: 'ai', 
+          text: data.reply || "⚠️ **AI Daily Token Limit Reached**\n\nThe AI Academic Advisor has reached its daily usage/token limit for today. Please try again later, or contact our support desk directly via WhatsApp/Call at **01330063423**!" 
+        }]);
       } else {
         setMessages(prev => [...prev, { 
           sender: 'ai', 
-          text: "I'm having trouble analyzing right now. For IELTS Band 7.5+, our **IELTS Regular Program (8,490 BDT)** or **IELTS Crash Course (5,990 BDT)** is recommended. For core grammar, consider our **Spoken & Basic English Foundation Course (3,490 BDT)**!" 
+          text: data.reply || "I'm having trouble analyzing right now. For IELTS Band 7.5+, our **IELTS Regular Program (8,490 BDT)** or **IELTS Crash Course (5,990 BDT)** is recommended. For core grammar, consider our **Spoken & Basic English Foundation Course (3,490 BDT)**!" 
         }]);
       }
     } catch (err) {
       console.error('AI Consultant fetch error:', err);
       setMessages(prev => [...prev, { 
         sender: 'ai', 
-        text: "Server error connecting to AI. Please check our **Courses** catalog for details!" 
+        text: "⚠️ **Service Temporarily Busy**\n\nPlease try again later or contact our team directly via WhatsApp/Call at **01330063423**." 
       }]);
     } finally {
       setLoading(false);
@@ -133,18 +138,18 @@ const AIConsultantWidget = () => {
         <button
           onClick={handleOpenModal}
           style={{
-            background: 'linear-gradient(135deg, rgba(13, 20, 38, 0.95) 0%, rgba(7, 10, 19, 0.98) 100%)',
+            background: 'linear-gradient(135deg, rgba(13, 20, 38, 0.98) 0%, rgba(7, 10, 19, 0.99) 100%)',
             border: '1.5px solid var(--secondary-color)',
-            boxShadow: '0 8px 32px rgba(34, 197, 94, 0.35)',
-            borderRadius: 'var(--radius-full)',
+            boxShadow: '0 4px 20px rgba(34, 197, 94, 0.35)',
+            borderRadius: '9999px',
+            overflow: 'hidden',
             padding: '12px 20px',
             color: 'var(--text-main)',
             cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
             gap: '10px',
-            transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-            backdropFilter: 'blur(12px)'
+            transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)'
           }}
           className="ai-consultant-trigger-button"
           title="✨ AI Academic Advisor"

@@ -119,13 +119,13 @@ const Courses = () => {
           padding: '24px 32px',
           marginBottom: '40px',
           display: 'flex',
-          justify: 'space-between',
+          justifyContent: 'space-between',
           alignItems: 'center',
           flexWrap: 'wrap',
           gap: '16px'
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-            <div style={{ background: 'var(--secondary-color)', color: '#070A13', padding: '12px', borderRadius: 'var(--radius-md)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flex: '1 1 300px' }}>
+            <div style={{ background: 'var(--secondary-color)', color: '#070A13', padding: '12px', borderRadius: 'var(--radius-md)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
               <Sparkles size={26} />
             </div>
             <div>
@@ -133,7 +133,7 @@ const Courses = () => {
               <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)' }}>Evaluate your IELTS band or University readiness at zero cost on our dedicated evaluation page.</p>
             </div>
           </div>
-          <Link to="/free-modules" className="btn btn-secondary" style={{ textDecoration: 'none', fontWeight: 800, fontSize: '0.88rem', padding: '10px 20px' }}>
+          <Link to="/free-modules" className="btn btn-secondary" style={{ textDecoration: 'none', fontWeight: 800, fontSize: '0.88rem', padding: '12px 24px', flexShrink: 0, whiteSpace: 'nowrap' }}>
             Try Free Tests →
           </Link>
         </div>
@@ -563,7 +563,7 @@ const Courses = () => {
                     background: 'linear-gradient(135deg, rgba(168, 85, 247, 0.06) 0%, rgba(13, 20, 38, 0.4) 100%)',
                     display: 'flex',
                     alignItems: 'center',
-                    justify: 'space-between',
+                    justifyContent: 'space-between',
                     flexWrap: 'wrap',
                     gap: '24px'
                   }}>

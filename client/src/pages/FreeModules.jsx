@@ -175,7 +175,7 @@ const FreeModules = () => {
                   position: 'relative',
                   display: 'flex',
                   flexDirection: 'column',
-                  justify: 'space-between',
+                  justifyContent: 'space-between',
                   border: '1.5px solid var(--border-color)',
                   background: 'var(--bg-card)',
                   boxShadow: 'var(--shadow-md)'
@@ -324,28 +324,39 @@ const FreeModules = () => {
           CANDIDATE INFORMATION INPUT MODAL
          ========================================== */}
       {showInfoModal && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          width: '100vw',
-          height: '100vh',
-          background: 'rgba(7, 10, 19, 0.85)',
-          backdropFilter: 'blur(12px)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 2000,
-          padding: '20px'
-        }}>
-          <div className="glass-panel" style={{
+        <div 
+          className="modal-overlay active candidate-info-modal-overlay" 
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
             width: '100%',
-            maxWidth: '520px',
-            padding: '36px',
-            borderRadius: 'var(--radius-xl)',
-            border: '1.5px solid var(--border-color)',
-            position: 'relative'
-          }}>
+            height: '100%',
+            background: 'rgba(7, 10, 19, 0.88)',
+            backdropFilter: 'blur(12px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 2000,
+            padding: '16px',
+            overflowY: 'auto',
+            WebkitOverflowScrolling: 'touch'
+          }}
+        >
+          <div 
+            className="glass-panel candidate-info-modal-content" 
+            style={{
+              width: '100%',
+              maxWidth: '520px',
+              padding: '28px 24px',
+              borderRadius: 'var(--radius-xl)',
+              border: '1.5px solid var(--border-color)',
+              position: 'relative',
+              maxHeight: 'calc(100dvh - 32px)',
+              overflowY: 'auto',
+              WebkitOverflowScrolling: 'touch'
+            }}
+          >
             <button 
               onClick={() => setShowInfoModal(false)}
               style={{

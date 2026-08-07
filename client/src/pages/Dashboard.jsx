@@ -378,6 +378,10 @@ const Dashboard = () => {
   const [batchStudentSearch, setBatchStudentSearch] = useState('');
   const [showAllPlatformStudents, setShowAllPlatformStudents] = useState(false);
   const [studentCategoryFilter, setStudentCategoryFilter] = useState('All');
+  const [studentCourseFilter, setStudentCourseFilter] = useState('All');
+  const [studentBatchFilter, setStudentBatchFilter] = useState('All');
+  const [teacherCourseFilter, setTeacherCourseFilter] = useState('All');
+  const [teacherBatchFilter, setTeacherBatchFilter] = useState('All');
   const [batchRosterCategoryFilter, setBatchRosterCategoryFilter] = useState('All');
   const [batchMsg, setBatchMsg] = useState('');
 
@@ -1626,7 +1630,7 @@ const Dashboard = () => {
   };
 
   const getStudentCourseAndBatchShort = (student) => {
-    if (!student || !student._id) return <span style={{ color: 'var(--text-muted)' }}>N/A</span>;
+    if (!student || !student._id) return <span style={{ color: 'var(--text-muted)', fontStyle: 'italic', fontSize: '0.8rem' }}>Unassigned</span>;
     try {
       const studentIdStr = String(student._id);
       
@@ -1664,25 +1668,157 @@ const Dashboard = () => {
       }
 
       return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '0.82rem' }}>
-          {courseTitleShort ? (
-            <span style={{ color: 'var(--text-main)', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '180px' }} title={courseTitleShort}>
-              {courseTitleShort}
-            </span>
-          ) : (
-            <span style={{ color: 'var(--text-muted)', fontStyle: 'italic' }}>No Course</span>
-          )}
-          {batchNameShort ? (
-            <span style={{ color: '#F59E0B', fontSize: '0.75rem', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '180px' }} title={batchNameShort}>
-              {batchNameShort}
-            </span>
-          ) : (
-            <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem', fontStyle: 'italic' }}>No Batch Assigned</span>
-          )}
+        <div style={{ 
+          background: 'rgba(255, 255, 255, 0.03)', 
+          border: '1px solid rgba(255, 255, 255, 0.07)', 
+          borderRadius: 'var(--radius-md)', 
+          padding: '8px 12px'
+        }}>
+          <div style={{ fontWeight: 800, fontSize: '0.84rem', color: 'var(--text-main)', marginBottom: '4px' }}>
+            {courseTitleShort || 'No Course'}
+          </div>
+          <div>
+            {batchNameShort ? (
+              <span style={{ 
+                fontSize: '0.73rem', 
+                fontWeight: 800, 
+                color: '#F59E0B', 
+                background: 'rgba(245, 158, 11, 0.15)', 
+                border: '1px solid rgba(245, 158, 11, 0.3)', 
+                padding: '3px 10px', 
+                borderRadius: 'var(--radius-full)', 
+                display: 'inline-block' 
+              }}>
+                {batchNameShort}
+              </span>
+            ) : (
+              <span style={{ color: 'var(--text-muted)', fontSize: '0.73rem', fontStyle: 'italic' }}>No Batch Assigned</span>
+            )}
+          </div>
         </div>
       );
     } catch (err) {
       console.error('Error in getStudentCourseAndBatchShort:', err);
+      return <span style={{ color: 'var(--text-muted)' }}>Unassigned</span>;
+    }
+  };
+
+  const getTeacherCourseAndBatchShort = (teacher) => {
+    if (!teacher || !teacher._id) return <span style={{ color: 'var(--text-muted)', fontStyle: 'italic', fontSize: '0.8rem' }}>Unassigned</span>;
+    try {
+      const teacherIdStr = String(teacher._id);
+
+      // Find all batches assigned to this teacher across all schema fields
+      const assignedBatchesList = (batches || []).filter(b => {
+        if (!b) return false;
+
+        // Check b.teachers array
+        if (Array.isArray(b.teachers) && b.teachers.some(t => String(typeof t === 'object' && t !== null ? (t._id || t) : t) === teacherIdStr)) {
+          return true;
+        }
+        // Check b.teacher
+        if (b.teacher && String(typeof b.teacher === 'object' && b.teacher !== null ? (b.teacher._id || b.teacher) : b.teacher) === teacherIdStr) {
+          return true;
+        }
+        // Check b.teacherId / b.assignedTeacher
+        if (b.teacherId && String(typeof b.teacherId === 'object' && b.teacherId !== null ? (b.teacherId._id || b.teacherId) : b.teacherId) === teacherIdStr) {
+          return true;
+        }
+        if (b.assignedTeacher && String(typeof b.assignedTeacher === 'object' && b.assignedTeacher !== null ? (b.assignedTeacher._id || b.assignedTeacher) : b.assignedTeacher) === teacherIdStr) {
+          return true;
+        }
+        // Check teacher's assignedBatches or enrolledBatches
+        if (Array.isArray(teacher.assignedBatches) && teacher.assignedBatches.some(ab => String(typeof ab === 'object' && ab !== null ? (ab._id || ab) : ab) === String(b._id))) {
+          return true;
+        }
+        if (Array.isArray(teacher.enrolledBatches) && teacher.enrolledBatches.some(eb => String(typeof eb === 'object' && eb !== null ? (eb._id || eb) : eb) === String(b._id))) {
+          return true;
+        }
+        return false;
+      });
+
+      // Find direct courses assigned on teacher object (enrolledCourses, assignedCourses, courses, courseId)
+      const directCourses = [];
+      const checkAndAddCourse = (cRef) => {
+        if (!cRef) return;
+        const cId = String(typeof cRef === 'object' && cRef !== null ? cRef._id : cRef);
+        const cObj = (coursesList || []).find(c => c && String(c._id) === cId);
+        if (cObj && !directCourses.some(dc => String(dc._id) === String(cObj._id))) {
+          directCourses.push(cObj);
+        }
+      };
+
+      if (Array.isArray(teacher.enrolledCourses)) teacher.enrolledCourses.forEach(checkAndAddCourse);
+      if (Array.isArray(teacher.assignedCourses)) teacher.assignedCourses.forEach(checkAndAddCourse);
+      if (Array.isArray(teacher.courses)) teacher.courses.forEach(checkAndAddCourse);
+      if (teacher.courseId) checkAndAddCourse(teacher.courseId);
+
+      if (assignedBatchesList.length === 0 && directCourses.length === 0) {
+        return <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem', fontStyle: 'italic' }}>Unassigned</span>;
+      }
+
+      return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          {assignedBatchesList.map(b => {
+            let cTitle = (typeof b.course === 'object' && b.course) ? b.course.title : null;
+            if (!cTitle && coursesList) {
+              const cObj = coursesList.find(c => c && String(c._id) === String(b.course));
+              if (cObj) cTitle = cObj.title;
+            }
+
+            return (
+              <div 
+                key={b._id} 
+                style={{ 
+                  background: 'rgba(255, 255, 255, 0.03)', 
+                  border: '1px solid rgba(255, 255, 255, 0.07)', 
+                  borderRadius: 'var(--radius-md)', 
+                  padding: '8px 12px'
+                }}
+              >
+                <div style={{ fontWeight: 800, fontSize: '0.84rem', color: 'var(--text-main)', marginBottom: '4px' }}>
+                  {cTitle || 'Assigned Course'}
+                </div>
+                <div>
+                  <span style={{ 
+                    fontSize: '0.73rem', 
+                    fontWeight: 800, 
+                    color: '#F59E0B', 
+                    background: 'rgba(245, 158, 11, 0.15)', 
+                    border: '1px solid rgba(245, 158, 11, 0.3)', 
+                    padding: '3px 10px', 
+                    borderRadius: 'var(--radius-full)', 
+                    display: 'inline-block' 
+                  }}>
+                    {b.name}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+
+          {directCourses.filter(dc => !assignedBatchesList.some(b => String(typeof b.course === 'object' ? b.course?._id : b.course) === String(dc._id))).map(dc => (
+            <div 
+              key={dc._id} 
+              style={{ 
+                background: 'rgba(34, 197, 94, 0.04)', 
+                border: '1px solid rgba(34, 197, 94, 0.2)', 
+                borderRadius: 'var(--radius-md)', 
+                padding: '8px 12px' 
+              }}
+            >
+              <div style={{ fontWeight: 800, fontSize: '0.84rem', color: 'var(--secondary-color)', marginBottom: '2px' }}>
+                {dc.title}
+              </div>
+              <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem', fontStyle: 'italic' }}>
+                Direct Assigned Course
+              </span>
+            </div>
+          ))}
+        </div>
+      );
+    } catch (err) {
+      console.error('Error in getTeacherCourseAndBatchShort:', err);
       return <span style={{ color: 'var(--text-muted)' }}>Unassigned</span>;
     }
   };
@@ -2227,22 +2363,142 @@ const Dashboard = () => {
     }
   };
 
-  // Filter students by Category, Name, Phone Number, or Roll Number
-  const filteredStudents = users.filter(u => u.role === 'student' && (
-    studentCategoryFilter === 'All' || (u.academicCategory || 'SSC/HSC') === studentCategoryFilter
-  ) && (
-    u.name.toLowerCase().includes(studentSearchQuery.toLowerCase()) ||
-    (u.phoneNumber && u.phoneNumber.toLowerCase().includes(studentSearchQuery.toLowerCase())) ||
-    (u.rollNumber && u.rollNumber.toLowerCase().includes(studentSearchQuery.toLowerCase())) ||
-    u.email.toLowerCase().includes(studentSearchQuery.toLowerCase())
-  ));
+  // Filter students by Category, Course, Batch, Name, Phone Number, or Roll Number
+  const filteredStudents = users.filter(u => {
+    if (u.role !== 'student') return false;
 
-  // Filter teachers by Name, Phone Number, or Email
-  const filteredTeachers = users.filter(u => u.role === 'teacher' && (
-    u.name.toLowerCase().includes(teacherSearchQuery.toLowerCase()) ||
-    (u.phoneNumber && u.phoneNumber.toLowerCase().includes(teacherSearchQuery.toLowerCase())) ||
-    u.email.toLowerCase().includes(teacherSearchQuery.toLowerCase())
-  ));
+    // Academic Category Filter
+    if (studentCategoryFilter !== 'All' && (u.academicCategory || 'SSC/HSC') !== studentCategoryFilter) {
+      return false;
+    }
+
+    // Course Filter
+    if (studentCourseFilter === 'Unassigned') {
+      const hasEnrolledCourse = Array.isArray(u.enrolledCourses) && u.enrolledCourses.length > 0;
+      const hasCourseId = Boolean(u.courseId);
+      const hasBatchInCourse = (batches || []).some(b => {
+        if (!b || !b.course) return false;
+        return (b.students || []).some(s => String(typeof s === 'object' && s ? s._id : s) === String(u._id));
+      });
+      if (hasEnrolledCourse || hasCourseId || hasBatchInCourse) return false;
+    } else if (studentCourseFilter !== 'All') {
+      const cId = String(studentCourseFilter);
+      const hasEnrolledCourse = Array.isArray(u.enrolledCourses) && u.enrolledCourses.some(c => String(typeof c === 'object' && c ? c._id : c) === cId);
+      const hasCourseId = u.courseId && String(u.courseId) === cId;
+      const hasBatchInCourse = (batches || []).some(b => {
+        if (!b) return false;
+        const bCourseId = String(typeof b.course === 'object' && b.course ? b.course._id : b.course);
+        if (bCourseId !== cId) return false;
+        return (b.students || []).some(s => String(typeof s === 'object' && s ? s._id : s) === String(u._id));
+      });
+      if (!hasEnrolledCourse && !hasCourseId && !hasBatchInCourse) return false;
+    }
+
+    // Batch Filter
+    if (studentBatchFilter === 'Unassigned') {
+      const hasEnrolledBatch = Array.isArray(u.enrolledBatches) && u.enrolledBatches.length > 0;
+      const hasBatchId = Boolean(u.batchId);
+      const isInAnyBatch = (batches || []).some(b => {
+        if (!b) return false;
+        return (b.students || []).some(s => String(typeof s === 'object' && s ? s._id : s) === String(u._id));
+      });
+      if (hasEnrolledBatch || hasBatchId || isInAnyBatch) return false;
+    } else if (studentBatchFilter !== 'All') {
+      const bId = String(studentBatchFilter);
+      const bObj = (batches || []).find(b => b && String(b._id) === bId);
+      const isInBatchStudents = bObj && (bObj.students || []).some(s => String(typeof s === 'object' && s ? s._id : s) === String(u._id));
+      const hasEnrolledBatch = Array.isArray(u.enrolledBatches) && u.enrolledBatches.some(b => String(typeof b === 'object' && b ? b._id : b) === bId);
+      const hasBatchId = u.batchId && String(u.batchId) === bId;
+      if (!isInBatchStudents && !hasEnrolledBatch && !hasBatchId) return false;
+    }
+
+    // Search Query
+    if (studentSearchQuery.trim()) {
+      const q = studentSearchQuery.toLowerCase();
+      const nameMatch = u.name && u.name.toLowerCase().includes(q);
+      const phoneMatch = u.phoneNumber && u.phoneNumber.toLowerCase().includes(q);
+      const rollMatch = u.rollNumber && u.rollNumber.toLowerCase().includes(q);
+      const emailMatch = u.email && u.email.toLowerCase().includes(q);
+      if (!nameMatch && !phoneMatch && !rollMatch && !emailMatch) return false;
+    }
+
+    return true;
+  });
+
+  // Filter teachers by Course, Batch, Name, Phone Number, or Email
+  const filteredTeachers = users.filter(u => {
+    if (u.role !== 'teacher') return false;
+    const teacherIdStr = String(u._id);
+
+    // Batch Filter
+    if (teacherBatchFilter === 'Unassigned') {
+      const hasBatchArr = (Array.isArray(u.assignedBatches) && u.assignedBatches.length > 0) || (Array.isArray(u.enrolledBatches) && u.enrolledBatches.length > 0);
+      const isAssignedToAnyBatch = (batches || []).some(b => {
+        if (!b) return false;
+        if (Array.isArray(b.teachers) && b.teachers.some(t => String(typeof t === 'object' && t !== null ? t._id : t) === teacherIdStr)) return true;
+        if (b.teacher && String(typeof b.teacher === 'object' && b.teacher !== null ? b.teacher._id : b.teacher) === teacherIdStr) return true;
+        if (b.teacherId && String(typeof b.teacherId === 'object' && b.teacherId !== null ? b.teacherId._id : b.teacherId) === teacherIdStr) return true;
+        if (b.assignedTeacher && String(typeof b.assignedTeacher === 'object' && b.assignedTeacher !== null ? b.assignedTeacher._id : b.assignedTeacher) === teacherIdStr) return true;
+        return false;
+      });
+      if (hasBatchArr || isAssignedToAnyBatch) return false;
+    } else if (teacherBatchFilter !== 'All') {
+      const bId = String(teacherBatchFilter);
+      const bObj = (batches || []).find(b => b && String(b._id) === bId);
+      const isAssignedInBatch = bObj && (
+        (Array.isArray(bObj.teachers) && bObj.teachers.some(t => String(typeof t === 'object' && t !== null ? t._id : t) === teacherIdStr)) ||
+        (bObj.teacher && String(typeof bObj.teacher === 'object' && bObj.teacher !== null ? bObj.teacher._id : bObj.teacher) === teacherIdStr) ||
+        (bObj.teacherId && String(typeof bObj.teacherId === 'object' && bObj.teacherId !== null ? bObj.teacherId._id : bObj.teacherId) === teacherIdStr) ||
+        (bObj.assignedTeacher && String(typeof bObj.assignedTeacher === 'object' && bObj.assignedTeacher !== null ? bObj.assignedTeacher._id : bObj.assignedTeacher) === teacherIdStr)
+      );
+      const hasBatchArr = (Array.isArray(u.assignedBatches) && u.assignedBatches.some(b => String(typeof b === 'object' && b ? b._id : b) === bId)) ||
+                          (Array.isArray(u.enrolledBatches) && u.enrolledBatches.some(b => String(typeof b === 'object' && b ? b._id : b) === bId));
+      if (!isAssignedInBatch && !hasBatchArr) return false;
+    }
+
+    // Course Filter
+    if (teacherCourseFilter === 'Unassigned') {
+      const hasDirectCourses = (Array.isArray(u.enrolledCourses) && u.enrolledCourses.length > 0) ||
+                               (Array.isArray(u.assignedCourses) && u.assignedCourses.length > 0) ||
+                               (Array.isArray(u.courses) && u.courses.length > 0) ||
+                               Boolean(u.courseId);
+      const teachesAnyCourseBatch = (batches || []).some(b => {
+        if (!b || !b.course) return false;
+        return (Array.isArray(b.teachers) && b.teachers.some(t => String(typeof t === 'object' && t !== null ? t._id : t) === teacherIdStr)) ||
+               (b.teacher && String(typeof b.teacher === 'object' && b.teacher !== null ? b.teacher._id : b.teacher) === teacherIdStr) ||
+               (b.teacherId && String(typeof b.teacherId === 'object' && b.teacherId !== null ? b.teacherId._id : b.teacherId) === teacherIdStr) ||
+               (b.assignedTeacher && String(typeof b.assignedTeacher === 'object' && b.assignedTeacher !== null ? b.assignedTeacher._id : b.assignedTeacher) === teacherIdStr);
+      });
+      if (hasDirectCourses || teachesAnyCourseBatch) return false;
+    } else if (teacherCourseFilter !== 'All') {
+      const cId = String(teacherCourseFilter);
+      const teachesCourseBatch = (batches || []).some(b => {
+        if (!b) return false;
+        const bCourseId = String(typeof b.course === 'object' && b.course ? b.course._id : b.course);
+        if (bCourseId !== cId) return false;
+        return (Array.isArray(b.teachers) && b.teachers.some(t => String(typeof t === 'object' && t !== null ? t._id : t) === teacherIdStr)) ||
+               (b.teacher && String(typeof b.teacher === 'object' && b.teacher !== null ? b.teacher._id : b.teacher) === teacherIdStr) ||
+               (b.teacherId && String(typeof b.teacherId === 'object' && b.teacherId !== null ? b.teacherId._id : b.teacherId) === teacherIdStr) ||
+               (b.assignedTeacher && String(typeof b.assignedTeacher === 'object' && b.assignedTeacher !== null ? b.assignedTeacher._id : b.assignedTeacher) === teacherIdStr);
+      });
+      const hasDirectCourse = (Array.isArray(u.enrolledCourses) && u.enrolledCourses.some(c => String(typeof c === 'object' && c ? c._id : c) === cId)) ||
+                              (Array.isArray(u.assignedCourses) && u.assignedCourses.some(c => String(typeof c === 'object' && c ? c._id : c) === cId)) ||
+                              (Array.isArray(u.courses) && u.courses.some(c => String(typeof c === 'object' && c ? c._id : c) === cId)) ||
+                              (u.courseId && String(u.courseId) === cId);
+      if (!teachesCourseBatch && !hasDirectCourse) return false;
+    }
+
+    // Search Query
+    if (teacherSearchQuery.trim()) {
+      const q = teacherSearchQuery.toLowerCase();
+      const nameMatch = u.name && u.name.toLowerCase().includes(q);
+      const phoneMatch = u.phoneNumber && u.phoneNumber.toLowerCase().includes(q);
+      const emailMatch = u.email && u.email.toLowerCase().includes(q);
+      if (!nameMatch && !phoneMatch && !emailMatch) return false;
+    }
+
+    return true;
+  });
 
   // Segment Courses into Free Evaluation Tests vs Paid Courses Catalog
   const freeTestModules = coursesList.filter(c => c.price === 0 || c.isTestModule);
@@ -3068,14 +3324,14 @@ const Dashboard = () => {
                 <div className="glass-panel" style={{ padding: '24px', borderRadius: 'var(--radius-xl)' }}>
                   
                   {/* Student Search Header & Category Filters */}
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', flexWrap: 'wrap', gap: '16px' }}>
+                  <div className="directory-filter-bar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', flexWrap: 'wrap', gap: '16px' }}>
                     <div>
                       <h4 style={{ fontSize: '1.25rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>
                         Registered Students <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)', fontWeight: 600 }}>({filteredStudents.length})</span>
                       </h4>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                       {/* Academic Category Filter Pills */}
                       <div style={{ display: 'flex', gap: '4px', background: 'rgba(255,255,255,0.03)', padding: '4px', borderRadius: 'var(--radius-full)', border: '1px solid var(--border-color)' }}>
                         {[
@@ -3088,7 +3344,7 @@ const Dashboard = () => {
                             type="button"
                             onClick={() => setStudentCategoryFilter(cat.id)}
                             style={{
-                              padding: '6px 16px',
+                              padding: '6px 14px',
                               borderRadius: 'var(--radius-full)',
                               fontSize: '0.78rem',
                               fontWeight: 800,
@@ -3105,21 +3361,68 @@ const Dashboard = () => {
                         ))}
                       </div>
 
-                      <div style={{ position: 'relative', minWidth: '260px' }}>
+                      {/* Filter by Course Dropdown */}
+                      <select
+                        value={studentCourseFilter}
+                        onChange={e => setStudentCourseFilter(e.target.value)}
+                        style={{
+                          padding: '7px 12px',
+                          borderRadius: 'var(--radius-full)',
+                          border: '1px solid var(--border-color)',
+                          background: 'rgba(7,10,19,0.95)',
+                          color: studentCourseFilter !== 'All' ? 'var(--secondary-color)' : 'var(--text-main)',
+                          fontSize: '0.8rem',
+                          fontWeight: 700,
+                          outline: 'none',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        <option value="All">All Courses</option>
+                        <option value="Unassigned">⚠️ Unassigned (No Course)</option>
+                        {(coursesList || []).map(c => (
+                          <option key={c._id} value={c._id}>{c.title}</option>
+                        ))}
+                      </select>
+
+                      {/* Filter by Batch Dropdown */}
+                      <select
+                        value={studentBatchFilter}
+                        onChange={e => setStudentBatchFilter(e.target.value)}
+                        style={{
+                          padding: '7px 12px',
+                          borderRadius: 'var(--radius-full)',
+                          border: '1px solid var(--border-color)',
+                          background: 'rgba(7,10,19,0.95)',
+                          color: studentBatchFilter !== 'All' ? '#F59E0B' : 'var(--text-main)',
+                          fontSize: '0.8rem',
+                          fontWeight: 700,
+                          outline: 'none',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        <option value="All">All Batches</option>
+                        <option value="Unassigned">⚠️ Unassigned (No Batch)</option>
+                        {(batches || []).map(b => (
+                          <option key={b._id} value={b._id}>{b.name}</option>
+                        ))}
+                      </select>
+
+                      <div style={{ position: 'relative', minWidth: '220px' }}>
                         <Search size={16} style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
                         <input 
                           type="text"
                           placeholder="Search Name / Phone / Roll No..."
                           value={studentSearchQuery}
                           onChange={e => setStudentSearchQuery(e.target.value)}
-                          style={{ width: '100%', padding: '9px 14px 9px 40px', borderRadius: 'var(--radius-full)', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)', fontSize: '0.85rem', outline: 'none' }}
+                          style={{ width: '100%', padding: '8px 14px 8px 40px', borderRadius: 'var(--radius-full)', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)', fontSize: '0.85rem', outline: 'none' }}
                         />
                       </div>
                     </div>
                   </div>
 
-                  <div style={{ overflowX: 'auto', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-color)' }}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.88rem' }}>
+                  {/* Desktop Table View */}
+                  <div className="directory-desktop-table" style={{ overflowX: 'auto', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-color)' }}>
+                    <table style={{ width: '100%', minWidth: '780px', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.88rem' }}>
                       <thead>
                         <tr style={{ background: 'rgba(255,255,255,0.03)', borderBottom: '1px solid var(--border-color)', color: 'var(--text-muted)', textTransform: 'uppercase', fontSize: '0.72rem', letterSpacing: '0.5px', fontWeight: 800 }}>
                           <th style={{ padding: '14px 16px', verticalAlign: 'middle' }}>Student Profile</th>
@@ -3260,6 +3563,147 @@ const Dashboard = () => {
                         )}
                       </tbody>
                     </table>
+                  </div>
+
+                  {/* Mobile Cards View */}
+                  <div className="directory-mobile-cards">
+                    {filteredStudents.length === 0 ? (
+                      <div style={{ textAlign: 'center', padding: '32px 16px', color: 'var(--text-muted)', fontSize: '0.88rem', background: 'rgba(255,255,255,0.02)', borderRadius: 'var(--radius-lg)', border: '1px dashed var(--border-color)' }}>
+                        No student records found matching your search and category filter.
+                      </div>
+                    ) : (
+                      filteredStudents.map(st => (
+                        <div 
+                          key={st._id} 
+                          style={{ 
+                            background: 'rgba(13, 20, 38, 0.75)', 
+                            border: '1px solid var(--border-color)', 
+                            borderRadius: 'var(--radius-lg)', 
+                            padding: '16px',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '14px',
+                            backdropFilter: 'blur(10px)'
+                          }}
+                        >
+                          {/* Card Header: Profile + Status */}
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }} onClick={() => setSelectedUserForView(st)}>
+                              {renderUserAvatar(st, 44)}
+                              <div>
+                                <div style={{ fontWeight: 800, color: 'var(--text-main)', fontSize: '0.98rem', lineHeight: 1.3 }}>{st.name}</div>
+                                <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '2px' }}>{st.phoneNumber || 'No phone'}</div>
+                              </div>
+                            </div>
+
+                            <span style={{
+                              display: 'inline-block',
+                              whiteSpace: 'nowrap',
+                              padding: '4px 10px',
+                              borderRadius: 'var(--radius-full)',
+                              fontSize: '0.72rem',
+                              fontWeight: 800,
+                              background: st.isApproved ? 'rgba(34, 197, 94, 0.15)' : 'rgba(239, 68, 68, 0.15)',
+                              color: st.isApproved ? '#22C55E' : '#F87171',
+                              border: st.isApproved ? '1px solid rgba(34, 197, 94, 0.3)' : '1px solid rgba(239, 68, 68, 0.3)',
+                              flexShrink: 0
+                            }}>
+                              {st.isApproved ? 'Active' : 'Deactivated'}
+                            </span>
+                          </div>
+
+                          {/* Meta Info */}
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', fontSize: '0.8rem', background: 'rgba(255,255,255,0.02)', padding: '10px 12px', borderRadius: 'var(--radius-md)', border: '1px solid rgba(255,255,255,0.05)' }}>
+                            <div>
+                              <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem', display: 'block' }}>Academic Category:</span>
+                              <span style={{
+                                display: 'inline-block',
+                                padding: '2px 8px',
+                                borderRadius: 'var(--radius-full)',
+                                fontSize: '0.72rem',
+                                fontWeight: 800,
+                                background: (st.academicCategory === 'O-Level/A-Level') ? 'rgba(168, 85, 247, 0.12)' : 'rgba(59, 130, 246, 0.12)',
+                                color: (st.academicCategory === 'O-Level/A-Level') ? '#C084FC' : '#60A5FA',
+                                border: (st.academicCategory === 'O-Level/A-Level') ? '1px solid rgba(168, 85, 247, 0.25)' : '1px solid rgba(59, 130, 246, 0.25)',
+                                marginTop: '2px'
+                              }}>
+                                {st.academicCategory === 'O-Level/A-Level' ? 'O / A-Level' : 'SSC / HSC'}
+                              </span>
+                            </div>
+
+                            <div>
+                              <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem', display: 'block' }}>Roll / ID No:</span>
+                              {st.rollNumber ? (
+                                <span style={{ fontFamily: 'monospace', fontWeight: 800, color: 'var(--secondary-color)', fontSize: '0.85rem' }}>
+                                  {st.rollNumber}
+                                </span>
+                              ) : (
+                                <span style={{ color: 'var(--text-muted)', fontSize: '0.78rem', fontStyle: 'italic' }}>N/A</span>
+                              )}
+                            </div>
+
+                            <div style={{ gridColumn: 'span 2' }}>
+                              <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem', display: 'block' }}>Email Address:</span>
+                              <span style={{ color: 'var(--text-light)', fontWeight: 600, wordBreak: 'break-all' }}>{st.email}</span>
+                            </div>
+                          </div>
+
+                          {/* Enrolled Course & Batch Section */}
+                          <div>
+                            <span style={{ fontSize: '0.74rem', textTransform: 'uppercase', fontWeight: 800, color: 'var(--text-muted)', letterSpacing: '0.5px', display: 'block', marginBottom: '6px' }}>
+                              🎓 Enrolled Course & Cohort Batch:
+                            </span>
+                            {getStudentCourseAndBatchShort(st)}
+                          </div>
+
+                          {/* Action Buttons */}
+                          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', paddingTop: '8px', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                            <button 
+                              onClick={() => setSelectedUserForView(st)} 
+                              className="btn btn-secondary" 
+                              style={{ flex: 1, padding: '8px 12px', fontSize: '0.8rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px', borderRadius: 'var(--radius-md)' }}
+                            >
+                              <Eye size={14} /> View Details
+                            </button>
+                            <button 
+                              onClick={() => handleToggleUserStatus(st._id)} 
+                              style={{
+                                padding: '8px 12px',
+                                borderRadius: 'var(--radius-md)',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                background: st.isApproved ? 'rgba(239, 68, 68, 0.12)' : 'rgba(34, 197, 94, 0.12)',
+                                color: st.isApproved ? '#EF4444' : '#22C55E',
+                                border: st.isApproved ? '1px solid rgba(239, 68, 68, 0.25)' : '1px solid rgba(34, 197, 94, 0.25)',
+                                cursor: 'pointer',
+                                fontWeight: 700,
+                                fontSize: '0.8rem'
+                              }}
+                            >
+                              <Power size={14} /> {st.isApproved ? 'Deactivate' : 'Activate'}
+                            </button>
+                            <button 
+                              onClick={() => handleDeleteUser(st._id)} 
+                              style={{
+                                padding: '8px 12px',
+                                borderRadius: 'var(--radius-md)',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                background: 'rgba(239, 68, 68, 0.12)',
+                                color: '#EF4444',
+                                border: '1px solid rgba(239, 68, 68, 0.25)',
+                                cursor: 'pointer'
+                              }}
+                              title="Delete Account"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </div>
+                      ))
+                    )}
                   </div>
                 </div>
               </div>
@@ -3403,58 +3847,117 @@ const Dashboard = () => {
                 <div className="glass-panel" style={{ padding: '28px', borderRadius: 'var(--radius-xl)' }}>
                   
                   {/* Teacher Search Header & Input */}
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '16px' }}>
+                  <div className="directory-filter-bar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '16px' }}>
                     <div>
                       <h4 style={{ fontSize: '1.2rem', fontWeight: 800, margin: 0 }}>Active Instructors ({filteredTeachers.length})</h4>
                     </div>
 
-                    <div style={{ position: 'relative', minWidth: '280px' }}>
-                      <Search size={16} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-light)' }} />
-                      <input 
-                        type="text"
-                        placeholder="Search Name / Phone / Email..."
-                        value={teacherSearchQuery}
-                        onChange={e => setTeacherSearchQuery(e.target.value)}
-                        style={{ width: '100%', padding: '10px 14px 10px 38px', borderRadius: 'var(--radius-full)', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)', fontSize: '0.85rem' }}
-                      />
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                      {/* Filter by Course Dropdown */}
+                      <select
+                        value={teacherCourseFilter}
+                        onChange={e => setTeacherCourseFilter(e.target.value)}
+                        style={{
+                          padding: '7px 12px',
+                          borderRadius: 'var(--radius-full)',
+                          border: '1px solid var(--border-color)',
+                          background: 'rgba(7,10,19,0.95)',
+                          color: teacherCourseFilter !== 'All' ? 'var(--secondary-color)' : 'var(--text-main)',
+                          fontSize: '0.8rem',
+                          fontWeight: 700,
+                          outline: 'none',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        <option value="All">All Courses</option>
+                        <option value="Unassigned">⚠️ Unassigned (No Course)</option>
+                        {(coursesList || []).map(c => (
+                          <option key={c._id} value={c._id}>{c.title}</option>
+                        ))}
+                      </select>
+
+                      {/* Filter by Batch Dropdown */}
+                      <select
+                        value={teacherBatchFilter}
+                        onChange={e => setTeacherBatchFilter(e.target.value)}
+                        style={{
+                          padding: '7px 12px',
+                          borderRadius: 'var(--radius-full)',
+                          border: '1px solid var(--border-color)',
+                          background: 'rgba(7,10,19,0.95)',
+                          color: teacherBatchFilter !== 'All' ? '#F59E0B' : 'var(--text-main)',
+                          fontSize: '0.8rem',
+                          fontWeight: 700,
+                          outline: 'none',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        <option value="All">All Batches</option>
+                        <option value="Unassigned">⚠️ Unassigned (No Batch)</option>
+                        {(batches || []).map(b => (
+                          <option key={b._id} value={b._id}>{b.name}</option>
+                        ))}
+                      </select>
+
+                      <div style={{ position: 'relative', minWidth: '220px' }}>
+                        <Search size={16} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-light)' }} />
+                        <input 
+                          type="text"
+                          placeholder="Search Name / Phone / Email..."
+                          value={teacherSearchQuery}
+                          onChange={e => setTeacherSearchQuery(e.target.value)}
+                          style={{ width: '100%', padding: '8px 14px 8px 38px', borderRadius: 'var(--radius-full)', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)', fontSize: '0.85rem' }}
+                        />
+                      </div>
                     </div>
                   </div>
 
-                  <div style={{ overflowX: 'auto' }}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.9rem' }}>
+                  {/* Desktop Table View */}
+                  <div className="directory-desktop-table" style={{ overflowX: 'auto', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-color)' }}>
+                    <table style={{ width: '100%', minWidth: '780px', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.88rem' }}>
                       <thead>
-                        <tr style={{ borderBottom: '1px solid var(--border-color)', color: 'var(--text-light)', textTransform: 'uppercase', fontSize: '0.75rem' }}>
-                          <th style={{ padding: '12px' }}>Instructor Profile</th>
-                          <th style={{ padding: '12px' }}>Email</th>
-                          <th style={{ padding: '12px' }}>Phone</th>
-                          <th style={{ padding: '12px' }}>Status</th>
-                          <th style={{ padding: '12px' }}>Actions</th>
+                        <tr style={{ background: 'rgba(255,255,255,0.03)', borderBottom: '1px solid var(--border-color)', color: 'var(--text-muted)', textTransform: 'uppercase', fontSize: '0.72rem', letterSpacing: '0.5px', fontWeight: 800 }}>
+                          <th style={{ padding: '14px 16px', verticalAlign: 'middle', width: '25%' }}>Instructor Profile</th>
+                          <th style={{ padding: '14px 16px', verticalAlign: 'middle', width: '18%' }}>Email</th>
+                          <th style={{ padding: '14px 16px', verticalAlign: 'middle', width: '14%' }}>Phone</th>
+                          <th style={{ padding: '14px 16px', verticalAlign: 'middle', width: '25%' }}>Assigned Course & Batch</th>
+                          <th style={{ padding: '14px 16px', verticalAlign: 'middle', width: '8%' }}>Status</th>
+                          <th style={{ padding: '14px 16px', verticalAlign: 'middle', width: '10%', textAlign: 'center' }}>Actions</th>
                         </tr>
                       </thead>
                       <tbody>
                         {filteredTeachers.length === 0 ? (
                           <tr>
-                            <td colSpan="5" style={{ textAlign: 'center', padding: '30px', color: 'var(--text-muted)' }}>No instructor records found matching your search.</td>
+                            <td colSpan="6" style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--text-muted)', fontSize: '0.88rem' }}>No instructor records found matching your search and filter criteria.</td>
                           </tr>
                         ) : (
                           filteredTeachers.map(tc => (
-                            <tr key={tc._id} style={{ borderBottom: '1px solid rgba(255,255,255,0.03)' }}>
-                              <td style={{ padding: '12px' }} onClick={() => setSelectedUserForView(tc)}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                  {renderUserAvatar(tc, 36)}
+                            <tr key={tc._id} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)', transition: 'background 0.15s ease' }}>
+                              <td style={{ padding: '14px 16px', verticalAlign: 'middle' }} onClick={() => setSelectedUserForView(tc)}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                                  {renderUserAvatar(tc, 40)}
                                   <div>
-                                    <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>{tc.name}</div>
-                                    <div style={{ fontSize: '0.75rem', color: 'var(--secondary-color)' }}>Instructor</div>
+                                    <div style={{ fontWeight: 700, color: 'var(--text-main)', fontSize: '0.92rem' }}>{tc.name}</div>
+                                    <div style={{ fontSize: '0.78rem', color: 'var(--secondary-color)', fontWeight: 600 }}>Instructor</div>
                                   </div>
                                 </div>
                               </td>
-                              <td style={{ padding: '12px', color: 'var(--text-muted)' }} onClick={() => setSelectedUserForView(tc)}>{tc.email}</td>
-                              <td style={{ padding: '12px', color: 'var(--text-muted)' }} onClick={() => setSelectedUserForView(tc)}>{tc.phoneNumber || 'N/A'}</td>
-                              <td style={{ padding: '12px' }}>
+                              <td style={{ padding: '14px 16px', verticalAlign: 'middle', color: 'var(--text-muted)' }} onClick={() => setSelectedUserForView(tc)}>{tc.email}</td>
+                              <td style={{ padding: '14px 16px', verticalAlign: 'middle', color: 'var(--text-muted)' }} onClick={() => setSelectedUserForView(tc)}>{tc.phoneNumber || 'N/A'}</td>
+                              <td style={{ padding: '14px 16px', verticalAlign: 'middle' }} onClick={() => setSelectedUserForView(tc)}>
+                                {getTeacherCourseAndBatchShort(tc)}
+                              </td>
+                              <td style={{ padding: '14px 16px', verticalAlign: 'middle' }}>
                                 <span style={{
-                                  padding: '4px 10px', borderRadius: 'var(--radius-full)', fontSize: '0.75rem', fontWeight: 800,
-                                  background: tc.isApproved ? 'rgba(34, 197, 94, 0.15)' : 'rgba(239, 68, 68, 0.15)',
-                                  color: tc.isApproved ? 'var(--secondary-color)' : '#EF4444'
+                                  display: 'inline-block',
+                                  whiteSpace: 'nowrap',
+                                  padding: '4px 12px',
+                                  borderRadius: 'var(--radius-full)',
+                                  fontSize: '0.75rem',
+                                  fontWeight: 800,
+                                  background: tc.isApproved ? 'rgba(34, 197, 94, 0.12)' : 'rgba(239, 68, 68, 0.12)',
+                                  color: tc.isApproved ? '#22C55E' : '#F87171',
+                                  border: tc.isApproved ? '1px solid rgba(34, 197, 94, 0.25)' : '1px solid rgba(239, 68, 68, 0.25)'
                                 }}>
                                   {tc.isApproved ? 'Active' : 'Deactivated'}
                                 </span>
@@ -3490,6 +3993,123 @@ const Dashboard = () => {
                         )}
                       </tbody>
                     </table>
+                  </div>
+
+                  {/* Mobile Cards View */}
+                  <div className="directory-mobile-cards">
+                    {filteredTeachers.length === 0 ? (
+                      <div style={{ textAlign: 'center', padding: '32px 16px', color: 'var(--text-muted)', fontSize: '0.88rem', background: 'rgba(255,255,255,0.02)', borderRadius: 'var(--radius-lg)', border: '1px dashed var(--border-color)' }}>
+                        No instructor records found matching your search and filter criteria.
+                      </div>
+                    ) : (
+                      filteredTeachers.map(tc => (
+                        <div 
+                          key={tc._id} 
+                          style={{ 
+                            background: 'rgba(13, 20, 38, 0.75)', 
+                            border: '1px solid var(--border-color)', 
+                            borderRadius: 'var(--radius-lg)', 
+                            padding: '16px',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '14px',
+                            backdropFilter: 'blur(10px)'
+                          }}
+                        >
+                          {/* Card Header: Profile + Status */}
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }} onClick={() => setSelectedUserForView(tc)}>
+                              {renderUserAvatar(tc, 44)}
+                              <div>
+                                <div style={{ fontWeight: 800, color: 'var(--text-main)', fontSize: '0.98rem', lineHeight: 1.3 }}>{tc.name}</div>
+                                <div style={{ fontSize: '0.78rem', color: 'var(--secondary-color)', fontWeight: 700, marginTop: '2px' }}>Instructor</div>
+                              </div>
+                            </div>
+
+                            <span style={{
+                              display: 'inline-block',
+                              whiteSpace: 'nowrap',
+                              padding: '4px 10px',
+                              borderRadius: 'var(--radius-full)',
+                              fontSize: '0.72rem',
+                              fontWeight: 800,
+                              background: tc.isApproved ? 'rgba(34, 197, 94, 0.15)' : 'rgba(239, 68, 68, 0.15)',
+                              color: tc.isApproved ? '#22C55E' : '#F87171',
+                              border: tc.isApproved ? '1px solid rgba(34, 197, 94, 0.3)' : '1px solid rgba(239, 68, 68, 0.3)',
+                              flexShrink: 0
+                            }}>
+                              {tc.isApproved ? 'Active' : 'Deactivated'}
+                            </span>
+                          </div>
+
+                          {/* Contact Meta */}
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', fontSize: '0.8rem', background: 'rgba(255,255,255,0.02)', padding: '10px 12px', borderRadius: 'var(--radius-md)', border: '1px solid rgba(255,255,255,0.05)' }}>
+                            <div>
+                              <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem', display: 'block' }}>Email Address:</span>
+                              <span style={{ color: 'var(--text-light)', fontWeight: 600, wordBreak: 'break-all' }}>{tc.email}</span>
+                            </div>
+                            <div>
+                              <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem', display: 'block' }}>Phone Number:</span>
+                              <span style={{ color: 'var(--text-light)', fontWeight: 600 }}>{tc.phoneNumber || 'N/A'}</span>
+                            </div>
+                          </div>
+
+                          {/* Assigned Courses & Batches Section */}
+                          <div>
+                            <span style={{ fontSize: '0.74rem', textTransform: 'uppercase', fontWeight: 800, color: 'var(--text-muted)', letterSpacing: '0.5px', display: 'block', marginBottom: '6px' }}>
+                              👨‍🏫 Assigned Course & Batch:
+                            </span>
+                            {getTeacherCourseAndBatchShort(tc)}
+                          </div>
+
+                          {/* Action Buttons */}
+                          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', paddingTop: '8px', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                            <button 
+                              onClick={() => setSelectedUserForView(tc)} 
+                              className="btn btn-secondary" 
+                              style={{ flex: 1, padding: '8px 12px', fontSize: '0.8rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px', borderRadius: 'var(--radius-md)' }}
+                            >
+                              <Eye size={14} /> View Details
+                            </button>
+                            <button 
+                              onClick={() => handleToggleUserStatus(tc._id)} 
+                              style={{
+                                padding: '8px 12px',
+                                borderRadius: 'var(--radius-md)',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                background: tc.isApproved ? 'rgba(239, 68, 68, 0.12)' : 'rgba(34, 197, 94, 0.12)',
+                                color: tc.isApproved ? '#EF4444' : '#22C55E',
+                                border: tc.isApproved ? '1px solid rgba(239, 68, 68, 0.25)' : '1px solid rgba(34, 197, 94, 0.25)',
+                                cursor: 'pointer',
+                                fontWeight: 700,
+                                fontSize: '0.8rem'
+                              }}
+                            >
+                              <Power size={14} /> {tc.isApproved ? 'Deactivate' : 'Activate'}
+                            </button>
+                            <button 
+                              onClick={() => handleDeleteUser(tc._id)} 
+                              style={{
+                                padding: '8px 12px',
+                                borderRadius: 'var(--radius-md)',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                background: 'rgba(239, 68, 68, 0.12)',
+                                color: '#EF4444',
+                                border: '1px solid rgba(239, 68, 68, 0.25)',
+                                cursor: 'pointer'
+                              }}
+                              title="Delete Account"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </div>
+                      ))
+                    )}
                   </div>
                 </div>
               </div>
@@ -3934,17 +4554,31 @@ const Dashboard = () => {
                             </div>
 
                             <div>
-                              <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '6px' }}>Number of Questions to Generate</label>
-                              <select 
-                                value={aiNumQuestions}
-                                onChange={e => setAiNumQuestions(Number(e.target.value))}
-                                style={{ width: '100%', padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.95)', color: 'var(--text-main)' }}
-                              >
-                                <option value={4}>4 Questions (Quick Evaluation)</option>
-                                <option value={6}>6 Questions (Standard Diagnostic Test)</option>
-                                <option value={8}>8 Questions (Comprehensive Diagnostic Exam)</option>
-                                <option value={10}>10 Questions (Full Placement Mock Test)</option>
-                              </select>
+                              <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '6px' }}>Number of Questions to Generate *</label>
+                              <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+                                <input 
+                                  type="number"
+                                  min="1"
+                                  max="100"
+                                  required
+                                  value={aiNumQuestions}
+                                  onChange={e => setAiNumQuestions(Math.max(1, parseInt(e.target.value) || 1))}
+                                  style={{
+                                    width: '120px',
+                                    padding: '10px 14px',
+                                    borderRadius: 'var(--radius-md)',
+                                    border: '1.5px solid var(--secondary-color)',
+                                    background: 'rgba(7,10,19,0.95)',
+                                    color: '#FFFFFF',
+                                    fontWeight: 800,
+                                    fontSize: '1.05rem',
+                                    outline: 'none'
+                                  }}
+                                />
+                                <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', lineHeight: 1.4 }}>
+                                  Enter any custom question count (e.g. 5, 10, 15, 25, 50+). Specify your requested breakdown (MCQs, Fill-in-blanks, True/False, Broad prompts) in the prompt above.
+                                </span>
+                              </div>
                             </div>
 
                             <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end', marginTop: '8px' }}>
@@ -4310,7 +4944,7 @@ const Dashboard = () => {
                             borderRadius: 'var(--radius-xl)', 
                             display: 'flex', 
                             flexDirection: 'column', 
-                            justify: 'space-between',
+                            justifyContent: 'space-between',
                             border: '1px solid var(--border-color)',
                             position: 'relative',
                             overflow: 'hidden'
@@ -4541,14 +5175,18 @@ const Dashboard = () => {
                       {/* Course-Wise Batches List */}
                       {filteredBatches.length === 0 ? (
                         <div className="glass-panel" style={{ padding: '48px 24px', textAlign: 'center', color: 'var(--text-muted)', borderRadius: 'var(--radius-xl)' }}>
-                          <Layers size={32} style={{ opacity: 0.3, marginBottom: '12px' }} />
-                          <div style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--text-main)', marginBottom: '6px' }}>
-                            {user.role === 'teacher' && batches.length === 0
+                          <Layers size={36} style={{ color: 'var(--secondary-color)', opacity: 0.5, marginBottom: '12px' }} />
+                          <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--text-main)', marginBottom: '8px' }}>
+                            {user.role === 'student' && batches.length === 0
+                              ? 'No Assigned Batch Yet'
+                              : user.role === 'teacher' && batches.length === 0
                               ? 'No batch assigned yet by the coordinator'
                               : `No ${batchSegmentFilter === 'active' ? 'active' : batchSegmentFilter === 'completed' ? 'completed' : ''} batches found`}
                           </div>
-                          <div style={{ fontSize: '0.83rem', opacity: 0.7, maxWidth: '420px', margin: '0 auto' }}>
-                            {user.role === 'teacher' && batches.length === 0
+                          <div style={{ fontSize: '0.86rem', opacity: 0.8, maxWidth: '520px', margin: '0 auto', lineHeight: 1.5 }}>
+                            {user.role === 'student' && batches.length === 0
+                              ? 'Our administration will review your preferred class timings and assign you to an active batch shortly. If your preferred time slot doesn\'t match current batch schedules, our academic team will contact you directly before finalizing your batch assignment.'
+                              : user.role === 'teacher' && batches.length === 0
                               ? 'Please contact your academic administrator or coordinator to be assigned to a course cohort.'
                               : batchSearchQuery
                               ? `No batches matching "${batchSearchQuery}". Try clearing your search.`
@@ -8333,7 +8971,7 @@ const Dashboard = () => {
                     padding: '16px 20px',
                     display: 'flex',
                     alignItems: 'center',
-                    justify: 'space-between'
+                    justifyContent: 'space-between'
                   }}>
                     <div>
                       <div style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--secondary-color)', textTransform: 'uppercase', marginBottom: '2px' }}>
@@ -8662,27 +9300,20 @@ const Dashboard = () => {
                 </div>
               </div>
 
-              {/* Role-specific details (Teacher salary/payment vs Student Enrollment) */}
+              {/* Role-specific details (Teacher Assigned Courses/Batches vs Student Enrollment) */}
               {selectedUserForView?.role === 'teacher' ? (
                 <div style={{ background: 'rgba(59, 130, 246, 0.06)', border: '1px solid rgba(59, 130, 246, 0.3)', borderRadius: 'var(--radius-lg)', padding: '18px' }}>
-                  <h4 style={{ fontSize: '0.95rem', fontWeight: 800, color: '#3B82F6', marginBottom: '12px' }}>
-                    Instructor Compensation & Payment Structure
+                  <h4 style={{ fontSize: '0.95rem', fontWeight: 800, color: '#3B82F6', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <BookOpen size={16} /> Assigned Courses & Batches
                   </h4>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                    <div>
-                      <span style={{ color: 'var(--text-muted)', fontSize: '0.78rem', display: 'block' }}>Payment Type</span>
-                      <strong style={{ color: '#FFFFFF' }}>{selectedUserForView?.paymentType || 'None'}</strong>
-                    </div>
-                    <div>
-                      <span style={{ color: 'var(--text-muted)', fontSize: '0.78rem', display: 'block' }}>Payment Amount</span>
-                      <strong style={{ color: '#3B82F6' }}>{selectedUserForView?.paymentAmount || 0} BDT</strong>
-                    </div>
+                  <div style={{ fontSize: '0.92rem', fontWeight: 700, color: '#FFFFFF' }}>
+                    {getTeacherCourseAndBatchShort(selectedUserForView)}
                   </div>
                 </div>
               ) : (
                 <div style={{ background: 'rgba(34, 197, 94, 0.06)', border: '1px solid rgba(34, 197, 94, 0.3)', borderRadius: 'var(--radius-lg)', padding: '18px' }}>
-                  <h4 style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--secondary-color)', marginBottom: '12px' }}>
-                    Enrolled Course & Cohort Batch
+                  <h4 style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--secondary-color)', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <BookOpen size={16} /> Enrolled Course & Cohort Batch
                   </h4>
                   <div style={{ fontSize: '0.92rem', fontWeight: 700, color: '#FFFFFF' }}>
                     {getStudentCourseAndBatchShort(selectedUserForView)}

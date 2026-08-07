@@ -133,7 +133,7 @@ const Home = () => {
               </div>
               <h1 className="hero-title">Upgrade Your Prep. <span>Secure Your Future.</span></h1>
               <p className="hero-description">
-                Crush the entrance tests for NSU, BRAC University, and IUB. Gain instant access to simulated exam databases, live video lectures, and premium shortcut worksheets.
+                Crush the entrance tests for NSU, BRAC University, and IUB, alongside top-tier IELTS preparation. Gain instant access to simulated exam databases, live video lectures, and premium shortcut worksheets.
               </p>
               <div className="hero-actions">
                 <a href="#catalog" className="btn btn-secondary">
