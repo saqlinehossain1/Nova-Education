@@ -19,6 +19,10 @@ const announcementSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Batch'
   },
+  course: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Course'
+  },
   postedBy: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',

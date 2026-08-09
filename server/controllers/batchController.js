@@ -1,4 +1,5 @@
 const Batch = require('../models/Batch');
+const { createNotification } = require('../utils/createNotification');
 
 // Helper function: Check if a user ID is an assigned instructor for a batch
 const isTeacherAssigned = (batch, userId) => {
@@ -18,22 +19,23 @@ const isTeacherAssigned = (batch, userId) => {
 const getBatches = async (req, res) => {
   try {
     let query = {};
-    if (req.user.role === 'teacher') {
+    if (req.user.role === 'student') {
+      query = { students: req.user._id };
+    } else if (req.user.role === 'teacher') {
       query = {
         $or: [
           { teachers: req.user._id },
           { teacher: req.user._id }
         ]
       };
-    } else if (req.user.role === 'student') {
-      query = { students: req.user._id };
     }
 
     const batches = await Batch.find(query)
       .populate('course', 'title price duration')
       .populate('teachers', 'name email phoneNumber role profileImage')
       .populate('teacher', 'name email phoneNumber role profileImage')
-      .populate('students', 'name email rollNumber phoneNumber');
+      .populate('students', 'name email rollNumber phoneNumber')
+      .sort({ createdAt: -1 });
 
     res.json(batches);
   } catch (error) {
@@ -70,6 +72,28 @@ const createBatch = async (req, res) => {
       .populate('teacher', 'name email phoneNumber role profileImage')
       .populate('students');
 
+    if (populated.students && populated.students.length > 0) {
+      await createNotification({
+        recipients: populated.students.map(s => s._id),
+        title: 'New Batch Assignment 🎓',
+        message: `You have been assigned to batch: ${name}. Check your portal workspace!`,
+        type: 'batch_assignment',
+        linkTab: 'batches',
+        relatedId: batch._id
+      });
+    }
+
+    if (teacherList.length > 0) {
+      await createNotification({
+        recipients: teacherList,
+        title: 'Batch Instructor Assignment 👨‍🏫',
+        message: `You have been assigned as instructor for batch: ${name}.`,
+        type: 'batch_assignment',
+        linkTab: 'batches',
+        relatedId: batch._id
+      });
+    }
+
     res.status(201).json(populated);
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -95,6 +119,9 @@ const updateBatch = async (req, res) => {
 
     const { name, teacher, teachers, students, schedule, liveClassUrl, currentLectureNumber, currentLectureTopic, isActive } = req.body;
     
+    const oldStudentIds = (batch.students || []).map(s => String(s._id || s));
+    const oldTeacherIds = (batch.teachers || []).map(t => String(t._id || t));
+
     if (req.user.role === 'admin' || req.user.role === 'coordinator') {
       if (name) batch.name = name;
       if (teachers && Array.isArray(teachers)) {
@@ -122,6 +149,36 @@ const updateBatch = async (req, res) => {
       .populate('teachers', 'name email phoneNumber role profileImage')
       .populate('teacher', 'name email phoneNumber role profileImage')
       .populate('students');
+
+    if (students && Array.isArray(students)) {
+      const newStudentIds = students.map(s => String(s._id || s));
+      const newlyAddedStudents = newStudentIds.filter(id => !oldStudentIds.includes(id));
+      if (newlyAddedStudents.length > 0) {
+        await createNotification({
+          recipients: newlyAddedStudents,
+          title: 'New Batch Assignment 🎓',
+          message: `You have been assigned to batch: ${batch.name}. Check your portal workspace!`,
+          type: 'batch_assignment',
+          linkTab: 'batches',
+          relatedId: batch._id
+        });
+      }
+    }
+
+    if (teachers && Array.isArray(teachers)) {
+      const newTeacherIds = teachers.map(t => String(t._id || t));
+      const newlyAddedTeachers = newTeacherIds.filter(id => !oldTeacherIds.includes(id));
+      if (newlyAddedTeachers.length > 0) {
+        await createNotification({
+          recipients: newlyAddedTeachers,
+          title: 'Batch Instructor Assignment 👨‍🏫',
+          message: `You have been assigned as instructor for batch: ${batch.name}.`,
+          type: 'batch_assignment',
+          linkTab: 'batches',
+          relatedId: batch._id
+        });
+      }
+    }
 
     res.json(updated);
   } catch (error) {

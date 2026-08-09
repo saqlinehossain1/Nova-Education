@@ -7,6 +7,8 @@ const courseSchema = new mongoose.Schema({
   discountPercent: { type: Number, default: 0, min: 0, max: 100 },
   duration: { type: String, default: '15 Mins' },
   lecturesCount: { type: Number, default: 0 },
+  mockTestsCount: { type: Number, default: 0 },
+  materialsCount: { type: Number, default: 0 },
   syllabus: [{ type: String }],
   features: [{ type: String }],
   image: { type: String, default: '' },
@@ -18,8 +20,13 @@ const courseSchema = new mongoose.Schema({
     default: 'Academics'
   },
 
+  // Editable Details Sections
+  overview: { type: String, default: '' },
+  whoShouldJoin: [{ type: String }],
+
   // Evaluation Test Module Fields
   isTestModule: { type: Boolean, default: false },
+  cooldownDays: { type: Number, default: 10 },
   timeLimitMinutes: { type: Number, default: 15 },
   passThresholdPercent: { type: Number, default: 50 },
   testQuestions: [{

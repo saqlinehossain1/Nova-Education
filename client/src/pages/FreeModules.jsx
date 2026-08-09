@@ -17,7 +17,9 @@ import {
   Mail,
   Phone,
   Target,
-  X
+  X,
+  BarChart3,
+  ShieldCheck
 } from 'lucide-react';
 
 const FreeModules = () => {
@@ -36,6 +38,8 @@ const FreeModules = () => {
     phone: '',
     targetGoal: 'IELTS Target Band 7.0+'
   });
+  const [cooldownStatus, setCooldownStatus] = useState(null);
+  const [checkingCooldown, setCheckingCooldown] = useState(false);
 
   useEffect(() => {
     if (user) {
@@ -47,6 +51,21 @@ const FreeModules = () => {
       });
     }
   }, [user]);
+
+  const checkAttemptCooldown = async (testModule, emailStr) => {
+    try {
+      setCheckingCooldown(true);
+      const res = await fetch(`${API_BASE_URL}/ai/check-attempt?testTitle=${encodeURIComponent(testModule.title)}&courseId=${testModule._id}&email=${encodeURIComponent(emailStr || '')}`);
+      if (res.ok) {
+        const data = await res.json();
+        setCooldownStatus(data);
+      }
+    } catch (err) {
+      console.error('Error checking attempt cooldown:', err);
+    } finally {
+      setCheckingCooldown(false);
+    }
+  };
 
   useEffect(() => {
     const fetchCourses = async () => {
@@ -68,11 +87,16 @@ const FreeModules = () => {
 
   const handleTakeTestClick = (testModule) => {
     setSelectedTest(testModule);
+    setCooldownStatus(null);
     setShowInfoModal(true);
+    checkAttemptCooldown(testModule, candidateInfo.email);
   };
 
   const handleProceedToTest = (e) => {
     e.preventDefault();
+    if (cooldownStatus?.isUnderCooldown) {
+      return;
+    }
     setShowInfoModal(false);
     
     // Determine test slug
@@ -105,7 +129,7 @@ const FreeModules = () => {
       <div className="container">
         
         {/* Header Section */}
-        <div style={{ textAlign: 'center', maxWidth: '840px', margin: '0 auto 48px' }}>
+        <div style={{ textAlign: 'center', maxWidth: '840px', margin: '0 auto 40px' }}>
           <div style={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -131,7 +155,7 @@ const FreeModules = () => {
           </p>
 
           {/* Filter Tabs */}
-          <div style={{ display: 'flex', justifyContent: 'center', gap: '12px', marginTop: '32px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: '12px', marginTop: '28px', flexWrap: 'wrap' }}>
             {[
               { id: 'all', label: 'All Placement Tests' },
               { id: 'ielts', label: 'Pre-IELTS Evaluation' },
@@ -164,85 +188,105 @@ const FreeModules = () => {
             Loading diagnostic evaluation tests...
           </div>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: filteredModules.length === 1 ? '1fr' : 'repeat(auto-fit, minmax(360px, 1fr))', gap: '32px', marginBottom: '64px' }}>
-            {filteredModules.map((module) => (
-              <div 
-                key={module._id}
-                className="glass-panel"
-                style={{
-                  padding: '36px',
-                  borderRadius: 'var(--radius-xl)',
-                  position: 'relative',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  border: '1.5px solid var(--border-color)',
-                  background: 'var(--bg-card)',
-                  boxShadow: 'var(--shadow-md)'
-                }}
-              >
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '24px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: filteredModules.length === 1 ? '1fr' : 'repeat(auto-fit, minmax(360px, 1fr))', gap: '32px', marginBottom: '48px' }}>
+            {filteredModules.map((module) => {
+              const cooldownLimit = module.cooldownDays !== undefined ? module.cooldownDays : 10;
+              return (
+                <div 
+                  key={module._id}
+                  className="glass-panel"
+                  style={{
+                    padding: '36px',
+                    borderRadius: 'var(--radius-xl)',
+                    position: 'relative',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    border: '1.5px solid var(--border-color)',
+                    background: 'var(--bg-card)',
+                    boxShadow: 'var(--shadow-md)'
+                  }}
+                >
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '24px' }}>
+                      <div style={{
+                        width: '64px',
+                        height: '64px',
+                        borderRadius: 'var(--radius-md)',
+                        background: 'rgba(34, 197, 94, 0.1)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        border: '1px solid var(--border-color)'
+                      }}>
+                        {getModuleIcon(module.title)}
+                      </div>
+                      <span style={{
+                        background: 'rgba(34, 197, 94, 0.15)',
+                        color: 'var(--secondary-color)',
+                        border: '1px solid rgba(34, 197, 94, 0.3)',
+                        padding: '4px 14px',
+                        borderRadius: 'var(--radius-full)',
+                        fontSize: '0.75rem',
+                        fontWeight: 800,
+                        textTransform: 'uppercase'
+                      }}>
+                        Free Evaluation
+                      </span>
+                    </div>
+
+                    <h3 style={{ fontSize: '1.5rem', fontWeight: 800, marginBottom: '12px', color: 'var(--text-main)' }}>
+                      {module.title}
+                    </h3>
+                    
+                    <p style={{ color: 'var(--text-muted)', fontSize: '0.95rem', marginBottom: '20px', lineHeight: 1.6 }}>
+                      {module.description}
+                    </p>
+
+                    {/* Admin Configured Cooldown Warning Banner */}
                     <div style={{
-                      width: '64px',
-                      height: '64px',
-                      borderRadius: 'var(--radius-md)',
-                      background: 'rgba(34, 197, 94, 0.1)',
                       display: 'flex',
                       alignItems: 'center',
-                      justifyContent: 'center',
-                      border: '1px solid var(--border-color)'
+                      gap: '8px',
+                      background: 'rgba(245, 158, 11, 0.08)',
+                      border: '1px solid rgba(245, 158, 11, 0.25)',
+                      padding: '8px 14px',
+                      borderRadius: 'var(--radius-md)',
+                      color: '#F59E0B',
+                      fontSize: '0.82rem',
+                      fontWeight: 700,
+                      marginBottom: '20px'
                     }}>
-                      {getModuleIcon(module.title)}
+                      <Clock size={16} style={{ flexShrink: 0 }} />
+                      <span>Notice: Can be taken 1 time per IP/device every {cooldownLimit} days</span>
                     </div>
-                    <span style={{
-                      background: 'rgba(34, 197, 94, 0.15)',
-                      color: 'var(--secondary-color)',
-                      border: '1px solid rgba(34, 197, 94, 0.3)',
-                      padding: '4px 14px',
-                      borderRadius: 'var(--radius-full)',
-                      fontSize: '0.75rem',
-                      fontWeight: 800,
-                      textTransform: 'uppercase'
-                    }}>
-                      Free Evaluation
-                    </span>
-                  </div>
 
-                  <h3 style={{ fontSize: '1.5rem', fontWeight: 800, marginBottom: '12px', color: 'var(--text-main)' }}>
-                    {module.title}
-                  </h3>
-                  
-                  <p style={{ color: 'var(--text-muted)', fontSize: '0.95rem', marginBottom: '24px', lineHeight: 1.6 }}>
-                    {module.description}
-                  </p>
-
-                  {/* Included Sections */}
-                  {(() => {
-                    const syllabusItems = (module.syllabus && module.syllabus.length > 0) 
-                      ? module.syllabus 
-                      : [
-                          "Core Placement Diagnostic Section",
-                          "Grammar & Analytical Reasoning Test",
-                          "Real-Time Score & Performance Breakdown"
-                        ];
-                    
-                    return (
-                      <div style={{ marginBottom: '24px', background: 'rgba(255, 255, 255, 0.02)', padding: '18px', borderRadius: 'var(--radius-md)', border: '1px solid rgba(255, 255, 255, 0.05)' }}>
-                        <div style={{ fontSize: '0.78rem', textTransform: 'uppercase', color: 'var(--text-light)', fontWeight: 700, marginBottom: '10px' }}>
-                          Test Modules & Format
+                    {/* Included Sections */}
+                    {(() => {
+                      const syllabusItems = (module.syllabus && module.syllabus.length > 0) 
+                        ? module.syllabus 
+                        : [
+                            "Core Placement Diagnostic Section",
+                            "Grammar & Analytical Reasoning Test",
+                            "Real-Time Score & Performance Breakdown"
+                          ];
+                      
+                      return (
+                        <div style={{ marginBottom: '24px', background: 'rgba(255, 255, 255, 0.02)', padding: '18px', borderRadius: 'var(--radius-md)', border: '1px solid rgba(255, 255, 255, 0.05)' }}>
+                          <div style={{ fontSize: '0.78rem', textTransform: 'uppercase', color: 'var(--text-light)', fontWeight: 700, marginBottom: '10px' }}>
+                            Test Modules & Format
+                          </div>
+                          <ul style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                            {syllabusItems.map((item, idx) => (
+                              <li key={idx} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.88rem', color: 'var(--text-main)' }}>
+                                <CheckCircle2 size={16} style={{ color: 'var(--secondary-color)', flexShrink: 0 }} />
+                                <span>{item}</span>
+                              </li>
+                            ))}
+                          </ul>
                         </div>
-                        <ul style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                          {syllabusItems.map((item, idx) => (
-                            <li key={idx} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.88rem', color: 'var(--text-main)' }}>
-                              <CheckCircle2 size={16} style={{ color: 'var(--secondary-color)', flexShrink: 0 }} />
-                              <span>{item}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    );
-                  })()}
+                      );
+                    })()}
 
                   {/* Features badges */}
                   {(() => {
@@ -281,42 +325,105 @@ const FreeModules = () => {
                   </button>
                 </div>
               </div>
-            ))}
+            );
+          })}
           </div>
         )}
 
-        {/* Info Banner on how the test evaluation works */}
-        <div className="glass-panel" style={{ padding: '36px', borderRadius: 'var(--radius-xl)', marginBottom: '64px' }}>
-          <div style={{ textAlign: 'center', maxWidth: '700px', margin: '0 auto' }}>
-            <Sparkles size={32} style={{ color: 'var(--secondary-color)', marginBottom: '12px' }} />
-            <h3 style={{ fontSize: '1.6rem', fontWeight: 800, marginBottom: '12px' }}>
-              How the Evaluation Test Works
-            </h3>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.96rem', lineHeight: 1.6, marginBottom: '28px' }}>
-              When you take the test, your responses are evaluated in real-time under timed conditions.
-            </p>
+        {/* How Student Will Be Evaluated Banner Tile (Placed Beneath Test Cards) */}
+        <div className="glass-panel" style={{
+          padding: '32px 36px',
+          borderRadius: 'var(--radius-xl)',
+          marginTop: '16px',
+          marginBottom: '56px',
+          border: '1.5px solid rgba(34, 197, 94, 0.3)',
+          background: 'linear-gradient(135deg, rgba(34, 197, 94, 0.08) 0%, rgba(59, 130, 246, 0.05) 100%)',
+          boxShadow: '0 12px 40px rgba(0, 0, 0, 0.35)'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '18px', flexWrap: 'wrap' }}>
+            <div style={{
+              width: '44px', height: '44px', borderRadius: '50%',
+              background: 'linear-gradient(135deg, var(--secondary-color), #16A34A)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              color: '#070A13', fontWeight: 900
+            }}>
+              <Sparkles size={22} />
+            </div>
+            <div>
+              <h3 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                How Your Diagnostic Test Is Evaluated
+              </h3>
+              <p style={{ margin: '3px 0 0 0', fontSize: '0.88rem', color: 'var(--text-muted)' }}>
+                Step-by-Step AI Evaluation, Detailed Feedback & Personalized Course Recommendation Process
+              </p>
+            </div>
+          </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '20px', textAlign: 'left' }}>
-              <div style={{ background: 'rgba(255,255,255,0.02)', padding: '20px', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-color)' }}>
-                <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--cta-color)', marginBottom: '6px' }}>
-                  Below 50% Score
-                </div>
-                <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                  Recommended to start with our <strong>Spoken & Basic English Foundation Course</strong> to build core grammar and vocabulary fundamentals.
-                </p>
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+            gap: '18px',
+            marginTop: '24px'
+          }}>
+            <div style={{
+              background: 'rgba(7, 10, 19, 0.68)',
+              padding: '20px',
+              borderRadius: 'var(--radius-lg)',
+              border: '1px solid rgba(34, 197, 94, 0.25)'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#22C55E', fontWeight: 800, fontSize: '0.92rem', marginBottom: '8px' }}>
+                <CheckCircle2 size={18} /> 1. Personalized AI Analysis
               </div>
+              <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)', lineHeight: 1.55 }}>
+                Your test answers will be properly evaluated by our personalized AI Assistant upon test submission.
+              </p>
+            </div>
 
-              <div style={{ background: 'rgba(255,255,255,0.02)', padding: '20px', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-color)' }}>
-                <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--secondary-color)', marginBottom: '6px' }}>
-                  50% or Above Score
-                </div>
-                <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                  Good to go! You are ready for our <strong>IELTS Crash Course</strong> or <strong>IELTS Regular Program</strong> to target Band 7.0+.
-                </p>
+            <div style={{
+              background: 'rgba(7, 10, 19, 0.68)',
+              padding: '20px',
+              borderRadius: 'var(--radius-lg)',
+              border: '1px solid rgba(59, 130, 246, 0.25)'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#3B82F6', fontWeight: 800, fontSize: '0.92rem', marginBottom: '8px' }}>
+                <FileText size={18} /> 2. Question Breakdown & Feedback
               </div>
+              <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)', lineHeight: 1.55 }}>
+                Get detailed feedback and a question-by-question breakdown explaining correct options and writing performance.
+              </p>
+            </div>
+
+            <div style={{
+              background: 'rgba(7, 10, 19, 0.68)',
+              padding: '20px',
+              borderRadius: 'var(--radius-lg)',
+              border: '1px solid rgba(245, 158, 11, 0.25)'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#F59E0B', fontWeight: 800, fontSize: '0.92rem', marginBottom: '8px' }}>
+                <Target size={18} /> 3. Predicted Band Score
+              </div>
+              <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)', lineHeight: 1.55 }}>
+                Receive an authentic predicted IELTS Band score (or University entrance proficiency level) calculated from your diagnostic score.
+              </p>
+            </div>
+
+            <div style={{
+              background: 'rgba(7, 10, 19, 0.68)',
+              padding: '20px',
+              borderRadius: 'var(--radius-lg)',
+              border: '1px solid rgba(236, 72, 153, 0.25)'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#EC4899', fontWeight: 800, fontSize: '0.92rem', marginBottom: '8px' }}>
+                <Award size={18} /> 4. Smart Course Recommendation
+              </div>
+              <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)', lineHeight: 1.55 }}>
+                If your score meets the required threshold, Nova AI will recommend taking our **IELTS Preparation Course**. If foundational practice is needed, it will guide you to take our **Basic English & Spoken Course** first!
+              </p>
             </div>
           </div>
         </div>
+
+
 
       </div>
 
@@ -449,12 +556,45 @@ const FreeModules = () => {
                 </div>
               </div>
 
+              {cooldownStatus?.isUnderCooldown && (
+                <div style={{
+                  background: 'rgba(239, 68, 68, 0.1)',
+                  border: '1px solid rgba(239, 68, 68, 0.3)',
+                  borderRadius: 'var(--radius-md)',
+                  padding: '14px 16px',
+                  color: '#EF4444',
+                  fontSize: '0.86rem',
+                  fontWeight: 600,
+                  lineHeight: 1.5,
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '10px'
+                }}>
+                  <Clock size={20} style={{ flexShrink: 0, marginTop: '2px' }} />
+                  <div>
+                    <strong>Cooldown Active!</strong>
+                    <div style={{ marginTop: '2px' }}>
+                      You have already taken this test on this device/IP. Cooldown is <strong>1 time per {cooldownStatus.cooldownDays} days</strong>. You can take this test again in <strong>{cooldownStatus.remainingDays} day(s)</strong>.
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <button 
                 type="submit" 
+                disabled={cooldownStatus?.isUnderCooldown || checkingCooldown}
                 className="btn btn-cta"
-                style={{ width: '100%', padding: '14px 0', fontWeight: 800, marginTop: '12px', borderRadius: 'var(--radius-md)' }}
+                style={{ 
+                  width: '100%', 
+                  padding: '14px 0', 
+                  fontWeight: 800, 
+                  marginTop: '12px', 
+                  borderRadius: 'var(--radius-md)',
+                  opacity: (cooldownStatus?.isUnderCooldown || checkingCooldown) ? 0.5 : 1,
+                  cursor: (cooldownStatus?.isUnderCooldown || checkingCooldown) ? 'not-allowed' : 'pointer'
+                }}
               >
-                Proceed to Test →
+                {checkingCooldown ? 'Checking Cooldown Status...' : cooldownStatus?.isUnderCooldown ? `Cooldown Active (${cooldownStatus.remainingDays} Days Left)` : 'Proceed to Test →'}
               </button>
             </form>
           </div>

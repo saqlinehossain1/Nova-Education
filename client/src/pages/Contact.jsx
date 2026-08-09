@@ -849,23 +849,28 @@ const Contact = () => {
           </div>
 
           <FAQItem 
-            question="What should I do if I forgot my student account password?" 
-            answer="Submit a query using the Support Query form above with your registered email and choose 'Forgot Password / Account Reset'. Alternatively, email novaedu.bd@gmail.com directly or contact us on WhatsApp for rapid account recovery verification."
+            question="How can I recover my student account or reset my password?" 
+            answer="If you forget your password or need account credentials reset, submit a query via the form above under 'Forgot Password / Account Reset'. Alternatively, email novaedu.bd@gmail.com or call our hotline (01330063423) with your registered email and Roll Number for swift verification."
           />
 
           <FAQItem 
-            question="Who can join the Nova Education WhatsApp Community?" 
-            answer="The official WhatsApp Community is exclusively for registered students and teachers of Nova Education to ensure a safe, spam-free learning environment. When you log in to your account, the private invitation link will appear directly on this Contact page."
+            question="Who is eligible to join the official Nova Education WhatsApp Community?" 
+            answer="The official Nova Education WhatsApp channel is exclusively accessible to enrolled students and registered instructors. Once logged into your account, a private, auto-verified invitation link will appear dynamically on this Contact page."
           />
 
           <FAQItem 
-            question="How quickly does the support team respond?" 
-            answer="Email and form support tickets are answered within 24 hours. For urgent billing or immediate class access issues, you can reach out via phone helpline (01330063423) or direct WhatsApp chat."
+            question="What are Nova Education's support response times and helpline hours?" 
+            answer="Our support desk processes tickets and web queries within 24 hours. For instant live assistance during class hours, students can call our dedicated phone line (01330063423) or utilize direct WhatsApp chat support."
           />
 
           <FAQItem 
-            question="Can parents contact Nova Education for progress updates?" 
-            answer="Yes! Parents can contact our team via phone or email, or visit our Parent Portal page to enter their student ID and monitor attendance and exam marks."
+            question="How can parents monitor attendance, live class reports, and test scores?" 
+            answer="Parents can visit our dedicated Parent Portal link, enter the student's unique Roll ID (e.g. NOVA-1002) or phone number, and instantly view live attendance logs, completed session hours, and upcoming exam schedules."
+          />
+
+          <FAQItem 
+            question="How do Free Evaluation Diagnostic Tests work?" 
+            answer="Free diagnostic modules allow prospective students to test their English / Academic proficiency in a timed environment. Results and band score predictions are computed automatically. Each test has a 10-day retake cooldown period to ensure authentic practice."
           />
         </div>
 

@@ -1,5 +1,6 @@
 const StudyMaterial = require('../models/StudyMaterial');
 const Batch = require('../models/Batch');
+const { createNotification } = require('../utils/createNotification');
 
 // @desc    Get study materials & recorded videos
 // @route   GET /api/materials
@@ -30,9 +31,10 @@ const createMaterial = async (req, res) => {
     const { batch, course, lectureNumber, topic, items } = req.body;
 
     let targetCourseId = course;
-    if (batch && !targetCourseId) {
-      const batchObj = await Batch.findById(batch);
-      if (batchObj && batchObj.course) {
+    let batchObj = null;
+    if (batch) {
+      batchObj = await Batch.findById(batch).populate('students', '_id');
+      if (batchObj && batchObj.course && !targetCourseId) {
         targetCourseId = batchObj.course;
       }
     }
@@ -57,6 +59,18 @@ const createMaterial = async (req, res) => {
       }
 
       const inserted = await StudyMaterial.insertMany(docsToInsert);
+
+      if (batchObj && batchObj.students && batchObj.students.length > 0) {
+        await createNotification({
+          recipients: batchObj.students.map(s => s._id),
+          title: 'New Study Material 📚',
+          message: `New resources published for ${batchObj.name}: ${topic || 'Lecture Materials'} (Lecture #${lectureNumber}).`,
+          type: 'study_material',
+          linkTab: 'materials',
+          relatedId: inserted[0]._id
+        });
+      }
+
       return res.status(201).json({ message: `${inserted.length} study resources published for Lecture #${lectureNumber}!`, inserted });
     }
 
@@ -82,6 +96,17 @@ const createMaterial = async (req, res) => {
       })
       .populate('course', 'title price lecturesCount');
 
+    if (batchObj && batchObj.students && batchObj.students.length > 0) {
+      await createNotification({
+        recipients: batchObj.students.map(s => s._id),
+        title: 'New Study Material 📚',
+        message: `New resource published for ${batchObj.name}: ${topic || title || 'Lecture Material'} (Lecture #${lectureNumber}).`,
+        type: 'study_material',
+        linkTab: 'materials',
+        relatedId: material._id
+      });
+    }
+
     res.status(201).json(populated);
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -89,6 +114,23 @@ const createMaterial = async (req, res) => {
 };
 
 const { deleteImageByUrl } = require('../utils/deleteImage');
+
+// Helper to check if a user is authorized to manage a material
+const canUserManageMaterial = async (user, material) => {
+  if (user.role === 'admin' || user.role === 'coordinator') return true;
+  if (material.uploadedBy && material.uploadedBy.toString() === user._id.toString()) return true;
+
+  if (material.batch) {
+    const batchObj = await Batch.findById(material.batch);
+    if (batchObj) {
+      const uId = user._id.toString();
+      const isTeacherAssigned = (batchObj.teacher && batchObj.teacher.toString() === uId) ||
+                                (Array.isArray(batchObj.teachers) && batchObj.teachers.some(t => (t._id || t).toString() === uId));
+      if (isTeacherAssigned) return true;
+    }
+  }
+  return false;
+};
 
 // @desc    Delete study material
 // @route   DELETE /api/materials/:id
@@ -100,8 +142,8 @@ const deleteMaterial = async (req, res) => {
       return res.status(404).json({ message: 'Study material not found' });
     }
 
-    // Only allow admin, coordinator, or the teacher who uploaded it to delete
-    if (req.user.role !== 'admin' && req.user.role !== 'coordinator' && material.uploadedBy.toString() !== req.user._id.toString()) {
+    const isAuthorized = await canUserManageMaterial(req.user, material);
+    if (!isAuthorized) {
       return res.status(403).json({ message: 'Not authorized to delete this study material' });
     }
 
@@ -128,11 +170,14 @@ const updateMaterial = async (req, res) => {
       return res.status(404).json({ message: 'Study material not found' });
     }
 
-    // Authorization check
-    if (req.user.role !== 'admin' && req.user.role !== 'coordinator' && material.uploadedBy.toString() !== req.user._id.toString()) {
+    const isAuthorized = await canUserManageMaterial(req.user, material);
+    if (!isAuthorized) {
       return res.status(403).json({ message: 'Not authorized to update this study material' });
     }
 
+    if (title && title.trim()) material.title = title.trim();
+    if (topic !== undefined) material.topic = topic.trim();
+    if (category) material.category = category;
     if (url && url.trim() !== material.url) {
       await deleteImageByUrl(material.url);
       material.url = url.trim();

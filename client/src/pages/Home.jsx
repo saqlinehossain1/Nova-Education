@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import CheckoutModal from '../components/CheckoutModal';
 import { API_BASE_URL, getImageUrl } from '../apiConfig';
-import { Zap, Clock, Layers, GraduationCap, BookOpen, MessageSquare, Globe, Mic, UserCheck, ChevronDown, ChevronUp, Lock, CheckCircle2, ArrowRight, Users, TrendingUp } from 'lucide-react';
+import { Zap, Clock, Layers, GraduationCap, BookOpen, FileText, MessageSquare, Globe, Mic, UserCheck, ChevronDown, ChevronUp, Lock, CheckCircle2, ArrowRight, Users, TrendingUp } from 'lucide-react';
 
 const RisingCounter = ({ target, suffix = '', duration = 1600 }) => {
   const [count, setCount] = useState(0);
@@ -310,9 +310,15 @@ const Home = () => {
                   </div>
 
                   <div className="course-body">
-                    <div className="course-meta course-meta-active">
+                    <div className="course-meta course-meta-active" style={{ flexWrap: 'wrap', gap: '8px 12px' }}>
                       <span><Clock size={14} /> {course.duration}</span>
                       <span><Layers size={14} /> {course.lecturesCount} Classes</span>
+                      {Boolean(course.mockTestsCount && Number(course.mockTestsCount) > 0) && (
+                        <span><FileText size={14} /> {course.mockTestsCount} Mock Tests</span>
+                      )}
+                      {Boolean(course.materialsCount && Number(course.materialsCount) > 0) && (
+                        <span><BookOpen size={14} /> {course.materialsCount} Materials</span>
+                      )}
                     </div>
                     <h3 className="course-title">{course.title}</h3>
                     <p className="course-desc">{course.description}</p>
@@ -420,16 +426,24 @@ const Home = () => {
 
           <div className="faq-accordion" style={{ maxWidth: '800px', margin: '0 auto' }}>
             <FAQItem 
-              question="How do I process the payment?" 
-              answer="Click 'Buy Now' or 'Instant Checkout' on our store. Log in or create an account, fill in your profile details and complete the bKash checkout simulation. The system will process it instantly and unlock your dashboard."
+              question="How do I enroll and complete the payment process?" 
+              answer="Simply click 'Buy Now' or 'Enroll Now' on any course card to connect with our admissions desk via WhatsApp. Send your course choice, student details, and payment confirmation. Our team will verify your details and issue your student login credentials directly over WhatsApp."
             />
             <FAQItem 
-              question="How soon will I receive access?" 
-              answer="Access is granted immediately upon successful simulation of payment. You will see the course marked as 'Enrolled' in your catalog, and you'll be authorized to participate in the student study forums right away."
+              question="When will I get access to my live classes and study portal?" 
+              answer="As soon as our admissions desk verifies your enrollment on WhatsApp, your account will be activated! You can immediately log into your student dashboard to access live class Zoom links, batch schedules, lecture PDF handnotes, and attendance tracking."
             />
             <FAQItem 
-              question="Can I get a refund if I decide not to take the course?" 
-              answer="Yes. We maintain a 100% refund policy if requested within 3 days of course enrollment. Contact our support line with your Transaction ID, and we will refund back to your bKash wallet."
+              question="How are live interactive classes conducted?" 
+              answer="Live classes are held via high-definition interactive video sessions (Zoom/Google Meet) according to your batch schedule (e.g., Sat / Mon / Wed). Direct class launch buttons and topic breakdowns are updated live inside your student dashboard."
+            />
+            <FAQItem 
+              question="Are class recordings and PDF handnotes available if I miss a lecture?" 
+              answer="Yes! All live lectures are recorded and uploaded to your batch Study Materials tab along with PDF worksheets, practice exams, and class handnotes so you can review at your own pace anytime."
+            />
+            <FAQItem 
+              question="What is Nova Education's refund and withdrawal policy?" 
+              answer="We maintain a transparent 100% money-back guarantee if requested within 3 days of course enrollment. If you need a refund, simply submit a query or contact our support line with your Transaction ID to receive a direct wallet refund."
             />
           </div>
         </div>

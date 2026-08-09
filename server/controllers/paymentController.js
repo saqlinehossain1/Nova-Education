@@ -2,6 +2,7 @@ const Enrollment = require('../models/Enrollment');
 const Course = require('../models/Course');
 const User = require('../models/User');
 const bcrypt = require('bcryptjs');
+const { createNotification } = require('../utils/createNotification');
 
 // @desc    Process course checkout / payment simulation (Public Guest Payout + Account Creation)
 // @route   POST /api/enroll/checkout
@@ -108,19 +109,18 @@ const checkoutCourse = async (req, res) => {
       }
     });
 
-    // Notify all Admins
-    const adminNotificationMessage = `New student ${name} (${rollNumber}) enrolled in ${course.title} via ${paymentMethod === 'Free' ? 'Free Access' : 'bKash'}.`;
-    await User.updateMany(
-      { role: 'admin' },
-      { 
-        $push: { 
-          notifications: { 
-            message: adminNotificationMessage, 
-            createdAt: new Date() 
-          } 
-        } 
-      }
-    );
+    // Notify all Admins & Coordinators in-app
+    const adminAndCoords = await User.find({ role: { $in: ['admin', 'coordinator'] } }).select('_id');
+    if (adminAndCoords.length > 0) {
+      await createNotification({
+        recipients: adminAndCoords.map(u => u._id),
+        title: 'New Student Enrollment 💳',
+        message: `${name} (${rollNumber}) enrolled in ${course.title} via ${paymentMethod === 'Free' ? 'Free Access' : 'bKash'}.`,
+        type: 'general',
+        linkTab: 'students',
+        relatedId: enrollment._id
+      });
+    }
 
     res.status(201).json({
       success: true,

@@ -6,6 +6,7 @@ import { API_BASE_URL, getImageUrl } from '../apiConfig';
 import { 
   GraduationCap, 
   BookOpen, 
+  FileText,
   MessageSquare, 
   Mic, 
   Clock, 
@@ -241,9 +242,15 @@ const Courses = () => {
                         </div>
 
                         <div className="course-body">
-                          <div className="course-meta course-meta-active">
+                          <div className="course-meta course-meta-active" style={{ flexWrap: 'wrap', gap: '8px 12px' }}>
                             <span><Clock size={14} /> {course.duration}</span>
                             <span><Layers size={14} /> {course.lecturesCount} Classes</span>
+                            {Boolean(course.mockTestsCount && Number(course.mockTestsCount) > 0) && (
+                              <span><FileText size={14} /> {course.mockTestsCount} Mock Tests</span>
+                            )}
+                            {Boolean(course.materialsCount && Number(course.materialsCount) > 0) && (
+                              <span><BookOpen size={14} /> {course.materialsCount} Materials</span>
+                            )}
                           </div>
                           <h3 className="course-title">{course.title}</h3>
                           <p className="course-desc">{course.description}</p>
@@ -388,9 +395,15 @@ const Courses = () => {
                         </div>
 
                         <div className="course-body">
-                          <div className="course-meta course-meta-active">
+                          <div className="course-meta course-meta-active" style={{ flexWrap: 'wrap', gap: '8px 12px' }}>
                             <span><Clock size={14} /> {course.duration}</span>
                             <span><Layers size={14} /> {course.lecturesCount} Classes</span>
+                            {Boolean(course.mockTestsCount && Number(course.mockTestsCount) > 0) && (
+                              <span><FileText size={14} /> {course.mockTestsCount} Mock Tests</span>
+                            )}
+                            {Boolean(course.materialsCount && Number(course.materialsCount) > 0) && (
+                              <span><BookOpen size={14} /> {course.materialsCount} Materials</span>
+                            )}
                           </div>
                           <h3 className="course-title">{course.title}</h3>
                           <p className="course-desc">{course.description}</p>
@@ -524,9 +537,15 @@ const Courses = () => {
                           )}
                         </div>
                         <div className="course-body">
-                          <div className="course-meta course-meta-active">
+                          <div className="course-meta course-meta-active" style={{ flexWrap: 'wrap', gap: '8px 12px' }}>
                             <span><Clock size={14} /> {course.duration}</span>
                             <span><Layers size={14} /> {course.lecturesCount} Classes</span>
+                            {Boolean(course.mockTestsCount && Number(course.mockTestsCount) > 0) && (
+                              <span><FileText size={14} /> {course.mockTestsCount} Mock Tests</span>
+                            )}
+                            {Boolean(course.materialsCount && Number(course.materialsCount) > 0) && (
+                              <span><BookOpen size={14} /> {course.materialsCount} Materials</span>
+                            )}
                           </div>
                           <h3 className="course-title">{course.title}</h3>
                           <p className="course-desc">{course.description}</p>

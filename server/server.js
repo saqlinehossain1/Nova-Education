@@ -49,6 +49,8 @@ app.use('/api/materials', require('./routes/materialRoutes'));
 app.use('/api/payouts', require('./routes/payoutRoutes'));
 app.use('/api/contact', require('./routes/contactRoutes'));
 app.use('/api/ai', require('./routes/aiRoutes'));
+app.use('/api/complaints', require('./routes/complaintRoutes'));
+app.use('/api/notifications', require('./routes/notificationRoutes'));
 
 
 // Root path handler

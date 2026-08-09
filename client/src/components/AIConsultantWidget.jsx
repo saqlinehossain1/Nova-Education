@@ -240,7 +240,7 @@ const AIConsultantWidget = () => {
                   Nova AI Academic Consultant
                 </h4>
                 <div style={{ fontSize: '0.73rem', color: 'var(--secondary-color)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#22C55E' }}></span> Powered by GROQ LLaMA 3.3 70B
+                  <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#22C55E' }}></span> Online & Ready to Assist
                 </div>
               </div>
             </div>

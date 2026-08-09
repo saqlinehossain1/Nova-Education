@@ -35,7 +35,7 @@ const getCourseById = async (req, res) => {
 // @access  Private/Admin
 const createCourse = async (req, res) => {
   try {
-    const { title, description, price, discountPercent, duration, lecturesCount, syllabus, features, image, isTestModule, timeLimitMinutes, passThresholdPercent, testQuestions, segment } = req.body;
+    const { title, description, price, discountPercent, duration, lecturesCount, mockTestsCount, materialsCount, syllabus, features, image, isTestModule, cooldownDays, timeLimitMinutes, passThresholdPercent, testQuestions, segment, overview, whoShouldJoin } = req.body;
 
     if (!title || !description) {
       return res.status(400).json({ message: 'Title and description are required' });
@@ -48,11 +48,16 @@ const createCourse = async (req, res) => {
       discountPercent: discountPercent !== undefined ? Math.max(0, Math.min(100, Number(discountPercent))) : 0,
       duration: duration || '15 Mins',
       lecturesCount: lecturesCount !== undefined ? Number(lecturesCount) : 0,
+      mockTestsCount: mockTestsCount !== undefined ? Number(mockTestsCount) : 0,
+      materialsCount: materialsCount !== undefined ? Number(materialsCount) : 0,
       syllabus: syllabus || [],
       features: features || [],
+      overview: overview || '',
+      whoShouldJoin: whoShouldJoin || [],
       image,
       segment: segment || 'Academics',
       isTestModule: isTestModule || false,
+      cooldownDays: cooldownDays !== undefined ? Number(cooldownDays) : 10,
       timeLimitMinutes: timeLimitMinutes ? Number(timeLimitMinutes) : 15,
       passThresholdPercent: passThresholdPercent ? Number(passThresholdPercent) : 50,
       testQuestions: testQuestions || []

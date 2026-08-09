@@ -89,12 +89,22 @@ const CourseDetails = () => {
             </div>
 
             <h3>Course Overview</h3>
-            <p style={{ color: 'var(--text-muted)', lineHeight: '1.7' }}>
-              Securing admission in top-tier private universities in Bangladesh requires speed, accuracy, and syllabus-focused smart work. The exams do not test raw intelligence; they test your speed and pattern matching skills in English Grammar, Basic Algebra/Geometry, and Analytical Puzzle Solving.
-            </p>
-            <p style={{ color: 'var(--text-muted)', lineHeight: '1.7', marginBottom: '32px' }}>
-              This intensive curriculum compiles all critical equations, core vocabulary sets, and test patterns of the last 10 years. Rather than teaching the entire math text, we teach the specific short tricks that get you the correct answer in less than 35 seconds.
-            </p>
+            {course.overview ? (
+              course.overview.split('\n').filter(Boolean).map((para, idx) => (
+                <p key={idx} style={{ color: 'var(--text-muted)', lineHeight: '1.7', marginBottom: idx === course.overview.split('\n').filter(Boolean).length - 1 ? '32px' : '16px' }}>
+                  {para}
+                </p>
+              ))
+            ) : (
+              <>
+                <p style={{ color: 'var(--text-muted)', lineHeight: '1.7' }}>
+                  Securing admission in top-tier private universities in Bangladesh requires speed, accuracy, and syllabus-focused smart work. The exams do not test raw intelligence; they test your speed and pattern matching skills in English Grammar, Basic Algebra/Geometry, and Analytical Puzzle Solving.
+                </p>
+                <p style={{ color: 'var(--text-muted)', lineHeight: '1.7', marginBottom: '32px' }}>
+                  This intensive curriculum compiles all critical equations, core vocabulary sets, and test patterns of the last 10 years. Rather than teaching the entire math text, we teach the specific short tricks that get you the correct answer in less than 35 seconds.
+                </p>
+              </>
+            )}
 
             <h3>What You Will Learn</h3>
             <div className="learn-list" style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '36px' }}>
@@ -106,26 +116,25 @@ const CourseDetails = () => {
               ))}
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px', marginBottom: '36px' }}>
-              <div>
-                <h3 style={{ marginTop: 0 }}>Who Should Join</h3>
-                <ul style={{ display: 'flex', flexDirection: 'column', gap: '10px', paddingLeft: 0, listStyle: 'none' }}>
-                  <li style={{ display: 'flex', gap: '8px', color: 'var(--text-muted)', fontSize: '0.95rem' }}>
+            <div style={{ marginBottom: '36px' }}>
+              <h3 style={{ marginTop: 0 }}>Who Should Join</h3>
+              <ul style={{ display: 'flex', flexDirection: 'column', gap: '12px', paddingLeft: 0, listStyle: 'none' }}>
+                {(course.whoShouldJoin && course.whoShouldJoin.length > 0 ? course.whoShouldJoin : [
+                  'HSC or A-Level candidates looking for private university placement.',
+                  'Students who want to brush up weak algebraic structures before admission tests.'
+                ]).map((item, index) => (
+                  <li key={index} style={{ display: 'flex', gap: '10px', color: 'var(--text-muted)', fontSize: '0.95rem', alignItems: 'flex-start' }}>
                     <User size={16} style={{ color: 'var(--secondary-color)', flexShrink: 0, marginTop: '3px' }} />
-                    HSC or A-Level candidates looking for private university placement.
+                    <span>{item}</span>
                   </li>
-                  <li style={{ display: 'flex', gap: '8px', color: 'var(--text-muted)', fontSize: '0.95rem' }}>
-                    <User size={16} style={{ color: 'var(--secondary-color)', flexShrink: 0, marginTop: '3px' }} />
-                    Students who want to brush up weak algebraic structures before admission tests.
-                  </li>
-                </ul>
-              </div>
+                ))}
+              </ul>
             </div>
 
           </div>
 
           {/* Sidebar Right */}
-          <div className="details-sidebar" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-lg)', padding: '28px', position: 'sticky', top: '100px' }}>
+          <div className="details-sidebar" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-lg)', padding: '28px' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
               <div>
                 <span style={{ fontSize: '0.85rem', color: 'var(--text-light)', textTransform: 'uppercase' }}>Price Option</span>
@@ -153,13 +162,39 @@ const CourseDetails = () => {
               </div>
 
               <div style={{ borderTop: '1px solid rgba(255,255,255,0.05)', borderBottom: '1px solid rgba(255,255,255,0.05)', padding: '16px 0' }}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                  {course.features && course.features.map((feature, index) => (
-                    <div key={index} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem' }}>
-                      <span style={{ color: 'var(--text-muted)' }}>{feature.split(':')[0]}</span>
-                      <strong style={{ color: 'var(--text-main)' }}>{feature.split(':')[1] || feature}</strong>
-                    </div>
-                  ))}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                  {course.features && course.features.map((feature, index) => {
+                    const colonIndex = feature.indexOf(':');
+                    const hasColon = colonIndex !== -1;
+                    const label = hasColon ? feature.substring(0, colonIndex).trim() : '';
+                    const val = hasColon ? feature.substring(colonIndex + 1).trim() : feature.trim();
+
+                    return (
+                      <div key={index} style={{ 
+                        display: 'flex', 
+                        justifyContent: 'space-between', 
+                        alignItems: 'flex-start', 
+                        gap: '16px', 
+                        fontSize: '0.88rem',
+                        lineHeight: 1.4
+                      }}>
+                        {hasColon ? (
+                          <>
+                            <span style={{ color: 'var(--text-muted)', fontWeight: 500, flexShrink: 0, minWidth: '70px' }}>
+                              {label}
+                            </span>
+                            <strong style={{ color: 'var(--text-main)', textAlign: 'right', flex: 1, wordBreak: 'break-word' }}>
+                              {val}
+                            </strong>
+                          </>
+                        ) : (
+                          <strong style={{ color: 'var(--text-main)', textAlign: 'left', flex: 1, wordBreak: 'break-word' }}>
+                            {val}
+                          </strong>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 

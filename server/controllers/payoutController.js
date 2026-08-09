@@ -1,4 +1,5 @@
 const TeacherPayout = require('../models/TeacherPayout');
+const { createNotification } = require('../utils/createNotification');
 
 // @desc    Get teacher's own payouts (Teacher View Only)
 // @route   GET /api/payouts/my-payouts
@@ -52,6 +53,17 @@ const createOrUpdatePayout = async (req, res) => {
       .populate('teacher', 'name email')
       .populate('batch', 'name');
 
+    if (teacher) {
+      await createNotification({
+        recipients: teacher,
+        title: 'Payout Update 💸',
+        message: `Payout record of ৳${amount} for ${populated.batch ? populated.batch.name : 'Batch'} is currently: ${status}.`,
+        type: 'general',
+        linkTab: 'payments',
+        relatedId: payout._id
+      });
+    }
+
     res.status(201).json(populated);
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -71,6 +83,17 @@ const markPayoutPaid = async (req, res) => {
     payout.status = 'Paid';
     payout.paidAt = new Date();
     await payout.save();
+
+    if (payout.teacher) {
+      await createNotification({
+        recipients: payout.teacher,
+        title: 'Class Payout Released 💸',
+        message: `Your class payout of ৳${payout.amount} has been marked as Paid!`,
+        type: 'general',
+        linkTab: 'payments',
+        relatedId: payout._id
+      });
+    }
 
     res.json(payout);
   } catch (error) {

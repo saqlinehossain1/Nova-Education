@@ -337,27 +337,60 @@ JSON ARRAY SCHEMA FORMAT:
   }
 };
 
-// @desc    Check if device/IP has already taken a free test
+// @desc    Check if device/IP has already taken a free test (enforcing cooldown period)
 // @route   GET /api/ai/check-attempt
 // @access  Public
 const checkTestAttempt = async (req, res) => {
   try {
     const clientIP = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket?.remoteAddress || req.ip || '127.0.0.1';
     const email = req.query.email ? req.query.email.trim().toLowerCase() : '';
+    const testTitle = req.query.testTitle || '';
+    const courseId = req.query.courseId || null;
+
+    let cooldownDays = 10;
+    if (courseId || testTitle) {
+      const courseQuery = courseId ? { _id: courseId } : { title: new RegExp(testTitle, 'i') };
+      const matchingCourse = await Course.findOne(courseQuery);
+      if (matchingCourse && matchingCourse.cooldownDays !== undefined) {
+        cooldownDays = matchingCourse.cooldownDays;
+      }
+    }
 
     const existingAttempt = await TestAttempt.findOne({
       $or: [
         { ipAddress: clientIP },
         ...(email ? [{ email }] : [])
       ]
-    });
+    }).sort({ attemptedAt: -1 });
+
+    if (!existingAttempt) {
+      return res.json({
+        hasTakenTest: false,
+        isUnderCooldown: false,
+        cooldownDays,
+        attemptDetails: null
+      });
+    }
+
+    const attemptedTime = new Date(existingAttempt.attemptedAt).getTime();
+    const cooldownMs = cooldownDays * 24 * 60 * 60 * 1000;
+    const timePassed = Date.now() - attemptedTime;
+    const isUnderCooldown = cooldownDays > 0 && timePassed < cooldownMs;
+
+    const remainingMs = cooldownMs - timePassed;
+    const remainingDays = isUnderCooldown ? Math.ceil(remainingMs / (24 * 60 * 60 * 1000)) : 0;
+    const nextAvailableDate = new Date(attemptedTime + cooldownMs);
 
     res.json({
-      hasTakenTest: !!existingAttempt,
-      attemptDetails: existingAttempt ? {
+      hasTakenTest: true,
+      isUnderCooldown,
+      cooldownDays,
+      remainingDays,
+      nextAvailableDate,
+      attemptDetails: {
         attemptedAt: existingAttempt.attemptedAt,
         testTitle: existingAttempt.testTitle
-      } : null
+      }
     });
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -369,7 +402,7 @@ const checkTestAttempt = async (req, res) => {
 // @access  Public / Candidate
 const gradeTestWithAI = async (req, res) => {
   try {
-    const { testTitle, candidateInfo, questions, studentAnswers } = req.body;
+    const { testTitle, candidateInfo, questions, studentAnswers, courseId } = req.body;
 
     if (!questions || !Array.isArray(questions) || questions.length === 0) {
       return res.status(400).json({ message: 'No test questions provided for grading.' });
@@ -379,23 +412,40 @@ const gradeTestWithAI = async (req, res) => {
     const clientIP = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket?.remoteAddress || req.ip || '127.0.0.1';
     const candidateEmail = candidateInfo?.email ? candidateInfo.email.trim().toLowerCase() : '';
 
-    // Check if IP address or Email has already completed a free test attempt
+    // Determine Cooldown Days configured by Admin
+    let cooldownDays = 10;
+    const courseQuery = courseId ? { _id: courseId } : (testTitle ? { title: new RegExp(testTitle, 'i') } : null);
+    if (courseQuery) {
+      const matchingCourse = await Course.findOne(courseQuery);
+      if (matchingCourse && matchingCourse.cooldownDays !== undefined) {
+        cooldownDays = matchingCourse.cooldownDays;
+      }
+    }
+
+    // Check if IP address or Email has already completed a free test attempt within cooldown period
     const isAdminOrTeacher = req.user && (req.user.role === 'admin' || req.user.role === 'teacher');
     
-    if (!isAdminOrTeacher) {
+    if (!isAdminOrTeacher && cooldownDays > 0) {
       const existingAttempt = await TestAttempt.findOne({
         $or: [
           { ipAddress: clientIP },
           ...(candidateEmail ? [{ email: candidateEmail }] : [])
         ]
-      });
+      }).sort({ attemptedAt: -1 });
 
       if (existingAttempt) {
-        return res.status(429).json({
-          success: false,
-          rateLimited: true,
-          message: 'You have already completed your 1 allowed free AI diagnostic test on this device/IP address. To unlock unlimited practice tests, please enroll in one of our preparation courses!'
-        });
+        const attemptedTime = new Date(existingAttempt.attemptedAt).getTime();
+        const cooldownMs = cooldownDays * 24 * 60 * 60 * 1000;
+        const timePassed = Date.now() - attemptedTime;
+
+        if (timePassed < cooldownMs) {
+          const remainingDays = Math.ceil((cooldownMs - timePassed) / (24 * 60 * 60 * 1000));
+          return res.status(429).json({
+            success: false,
+            rateLimited: true,
+            message: `You have already completed your free diagnostic test on this device/IP address. Cooldown active: You can attempt this exam once every ${cooldownDays} days. Please try again in ${remainingDays} day(s) or enroll in our full courses!`
+          });
+        }
       }
     }
 
