@@ -129,9 +129,9 @@ const Home = () => {
             <div className="hero-content" style={{ textAlign: 'left' }}>
               <div className="hero-badge">
                 <Zap size={16} style={{ color: 'var(--secondary-color)' }} />
-                <span>Nova Education — Immediate Admission Access Open</span>
+                <span>Priority Batch Enrollments Now Open</span>
               </div>
-              <h1 className="hero-title">Nova Education — Upgrade Your Prep. <span>Secure Your Future.</span></h1>
+              <h1 className="hero-title">Upgrade Your Prep. <span>Secure Your Future.</span></h1>
               <p className="hero-description">
                 Crush the entrance tests for NSU, BRAC University, and IUB, alongside top-tier IELTS preparation. Gain instant access to simulated exam databases, live video lectures, and premium shortcut worksheets.
               </p>
