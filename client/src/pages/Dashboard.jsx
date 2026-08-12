@@ -199,6 +199,7 @@ const Dashboard = () => {
   const [announcements, setAnnouncements] = useState([]);
   const [materials, setMaterials] = useState([]);
   const [myAttendance, setMyAttendance] = useState([]);
+  const [selectedStudentAttendanceBatchId, setSelectedStudentAttendanceBatchId] = useState('');
   const [payouts, setPayouts] = useState([]);
 
   // Teacher Payout Management State
@@ -7554,9 +7555,15 @@ const Dashboard = () => {
                 ) : user.role === 'student' ? (() => {
                   // Find all batches assigned to this student
                   const studentBatches = (batches || []).filter(b => {
-                    const studentIds = (b.students || []).map(s => String(s._id || s));
-                    const isEnrolledCourse = user.enrolledCourses && user.enrolledCourses.some(c => String(c._id || c) === String(b.course?._id || b.course));
-                    return studentIds.includes(String(user._id)) || isEnrolledCourse;
+                    if (!b) return false;
+                    const studentIds = (b.students || []).map(s => String(s && typeof s === 'object' ? (s._id || s) : s));
+                    const isEnrolledCourse = user && user.enrolledCourses && user.enrolledCourses.some(c => {
+                      if (!c) return false;
+                      const cId = String(typeof c === 'object' ? (c._id || c) : c);
+                      const bCourseId = String(typeof b.course === 'object' && b.course ? (b.course._id || b.course) : b.course);
+                      return cId === bCourseId;
+                    });
+                    return (user && user._id && studentIds.includes(String(user._id))) || isEnrolledCourse;
                   });
 
                   if (studentBatches.length === 0) {
@@ -7582,13 +7589,14 @@ const Dashboard = () => {
                   }
 
                   // Selected batch logic
-                  const currentBatchId = selectedStudentAttendanceBatchId || studentBatches[0]._id;
-                  const selectedBatchObj = studentBatches.find(b => String(b._id) === String(currentBatchId)) || studentBatches[0];
+                  const currentBatchId = selectedStudentAttendanceBatchId || (studentBatches[0] && studentBatches[0]._id) || '';
+                  const selectedBatchObj = studentBatches.find(b => b && String(b._id) === String(currentBatchId)) || studentBatches[0] || {};
 
                   // Filter attendance records for selected batch
                   const selectedBatchLogs = (myAttendance || []).filter(log => {
-                    if (log.batchId) return String(log.batchId) === String(selectedBatchObj._id);
-                    return log.batchName === selectedBatchObj.name;
+                    if (!log) return false;
+                    if (log.batchId && selectedBatchObj._id) return String(log.batchId) === String(selectedBatchObj._id);
+                    return log.batchName && selectedBatchObj.name && log.batchName === selectedBatchObj.name;
                   });
 
                   const totalClassesConducted = selectedBatchLogs.length;

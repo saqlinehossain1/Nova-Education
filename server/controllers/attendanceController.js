@@ -77,7 +77,7 @@ const getMyAttendance = async (req, res) => {
       .sort({ date: -1 });
 
     const studentRecords = logs.map(log => {
-      const rec = log.records.find(r => r.student.toString() === req.user._id.toString());
+      const rec = log.records.find(r => r && r.student && String(r.student._id || r.student) === String(req.user._id));
       return {
         _id: log._id,
         batchId: log.batch ? log.batch._id : null,

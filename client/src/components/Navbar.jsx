@@ -18,7 +18,8 @@ const Navbar = () => {
   const [notificationsList, setNotificationsList] = useState([]);
   const [notificationUnreadCount, setNotificationUnreadCount] = useState(0);
   const [showNotificationPanel, setShowNotificationPanel] = useState(false);
-  const notificationRef = useRef(null);
+  const desktopNotificationRef = useRef(null);
+  const mobileNotificationRef = useRef(null);
 
   const getDashboardTitle = (role) => {
     if (role === 'admin') return 'Admin Dashboard';
@@ -46,7 +47,10 @@ const Navbar = () => {
   // Click outside listener for notification dropdown
   useEffect(() => {
     const handleClickOutside = (event) => {
-      if (notificationRef.current && !notificationRef.current.contains(event.target)) {
+      const isOutsideDesktop = !desktopNotificationRef.current || !desktopNotificationRef.current.contains(event.target);
+      const isOutsideMobile = !mobileNotificationRef.current || !mobileNotificationRef.current.contains(event.target);
+
+      if (isOutsideDesktop && isOutsideMobile) {
         setShowNotificationPanel(false);
       }
     };
@@ -83,7 +87,11 @@ const Navbar = () => {
     return () => clearInterval(interval);
   }, [token, user]);
 
-  const handleMarkAllNotificationsRead = async () => {
+  const handleMarkAllNotificationsRead = async (e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
     try {
       const res = await fetch(`${API_BASE_URL}/notifications/read-all`, {
         method: 'PUT',
@@ -122,7 +130,10 @@ const Navbar = () => {
   };
 
   const handleDeleteNotificationItem = async (e, notifId) => {
-    e.stopPropagation();
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
     try {
       const res = await fetch(`${API_BASE_URL}/notifications/${notifId}`, {
         method: 'DELETE',
@@ -159,8 +170,8 @@ const Navbar = () => {
   };
 
   // Reusable Notification Bell Component
-  const renderNotificationBell = () => (
-    <div style={{ position: 'relative' }} ref={notificationRef}>
+  const renderNotificationBell = (isMobile = false) => (
+    <div style={{ position: 'relative' }} ref={isMobile ? mobileNotificationRef : desktopNotificationRef}>
       <button 
         className="nav-notification-btn" 
         title="Notifications"
@@ -427,7 +438,7 @@ const Navbar = () => {
               <div className="user-controls" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 {/* Desktop Notification Bell */}
                 <div className="nav-bell-desktop">
-                  {renderNotificationBell()}
+                  {renderNotificationBell(false)}
                 </div>
 
                 <Link
@@ -465,7 +476,7 @@ const Navbar = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           {user && (
             <div className="nav-bell-mobile">
-              {renderNotificationBell()}
+              {renderNotificationBell(true)}
             </div>
           )}
 
