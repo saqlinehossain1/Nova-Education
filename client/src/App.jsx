@@ -23,18 +23,44 @@ import Contact from './pages/Contact';
 
 import AIConsultantWidget from './components/AIConsultantWidget';
 
-// Route specific page titles
-const routeTitles = {
-  '/': 'Nova Education | Next-Gen Learning & Academic Management Platform',
-  '/courses': 'Courses Catalog | Nova Education',
-  '/free-modules': 'Free Evaluation Tests | Nova Education',
-  '/contact': 'Contact & Support Desk | Nova Education',
-  '/success': 'Registration Success | Nova Education',
-  '/login': 'Account Login | Nova Education',
-  '/student-forum': 'Student Forum | Nova Education',
-  '/teacher-forum': 'Teacher & Faculty Portal | Nova Education',
-  '/dashboard': 'Student Portal & Dashboard | Nova Education',
-  '/parent': 'Parent Monitoring Desk | Nova Education',
+// Route specific page title & meta description configuration for SEO
+const routeMetadata = {
+  '/': {
+    title: 'Nova Education | Next-Gen Learning & Academic Management Platform',
+    description: 'Nova Education is a premier academic management and coaching platform for IELTS prep, university admission prep (NSU, BRAC, IUB), and live interactive classes.'
+  },
+  '/courses': {
+    title: 'Academic & IELTS Courses Catalog | Nova Education',
+    description: 'Browse all active academic programs, IELTS preparation courses, and university entrance test cohorts at Nova Education.'
+  },
+  '/free-modules': {
+    title: 'Free Assessment & Evaluation Modules | Nova Education',
+    description: 'Take free interactive IELTS and academic diagnostic tests online at Nova Education to evaluate your band score readiness.'
+  },
+  '/contact': {
+    title: 'Contact Academic Support & Desk | Nova Education',
+    description: 'Get in touch with Nova Education admissions, student support, and course coordinators.'
+  },
+  '/parent': {
+    title: 'Parent Monitoring Portal | Nova Education',
+    description: 'Secure parent monitoring portal for tracking verified class attendance, active enrolled batches, and fee statements.'
+  },
+  '/login': {
+    title: 'Student & Faculty Portal Login | Nova Education',
+    description: 'Log into your Nova Education account to access live class Zoom links, lecture handnotes, attendance records, and announcements.'
+  },
+  '/student-forum': {
+    title: 'Student Forum | Nova Education',
+    description: 'Connect with fellow Nova Education students, ask academic questions, and discuss syllabus topics.'
+  },
+  '/teacher-forum': {
+    title: 'Teacher & Faculty Portal | Nova Education',
+    description: 'Faculty portal for Nova Education instructors and coordinators.'
+  },
+  '/dashboard': {
+    title: 'Student Portal & Workspace | Nova Education',
+    description: 'Your personal Nova Education portal workspace.'
+  }
 };
 
 const PageTitleHandler = () => {
@@ -42,19 +68,30 @@ const PageTitleHandler = () => {
 
   useEffect(() => {
     const path = location.pathname;
-    let title = routeTitles[path];
+    const meta = routeMetadata[path];
+    let title = meta?.title;
+    let description = meta?.description;
 
     if (!title) {
       if (path.startsWith('/take-test/')) {
         title = 'Online Exam & Assessment | Nova Education';
+        description = 'Take live online assessment tests and simulated exams on Nova Education.';
       } else if (path.startsWith('/courses/')) {
-        title = 'Course Details | Nova Education';
+        title = 'Course Details & Admission | Nova Education';
+        description = 'View course syllabus, routine schedule, instructor profiles, and enrollment fees at Nova Education.';
       } else {
         title = 'Nova Education | Next-Gen Learning & Academic Management Platform';
+        description = 'Nova Education - Next-Gen Academic Management & Online Coaching Platform.';
       }
     }
 
     document.title = title;
+
+    // Update meta description tag dynamically for SEO
+    let metaDescTag = document.querySelector('meta[name="description"]');
+    if (metaDescTag) {
+      metaDescTag.setAttribute('content', description);
+    }
   }, [location]);
 
   return null;

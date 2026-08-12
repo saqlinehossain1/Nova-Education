@@ -1,0 +1,15 @@
+# Robots.txt for Nova Education
+User-agent: *
+Allow: /
+Allow: /courses
+Allow: /free-modules
+Allow: /contact
+Allow: /parent
+Allow: /login
+
+# Disallow private user/admin routes from indexing
+Disallow: /dashboard
+Disallow: /api/
+
+# XML Sitemap location for Googlebot & Search Engine Indexers
+Sitemap: https://novaeducation.org/sitemap.xml
