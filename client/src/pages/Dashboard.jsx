@@ -199,8 +199,28 @@ const Dashboard = () => {
   const [announcements, setAnnouncements] = useState([]);
   const [materials, setMaterials] = useState([]);
   const [myAttendance, setMyAttendance] = useState([]);
-  const [selectedStudentAttendanceBatchId, setSelectedStudentAttendanceBatchId] = useState('');
   const [payouts, setPayouts] = useState([]);
+
+  // Teacher Payout Management State
+  const [payoutSearchQuery, setPayoutSearchQuery] = useState('');
+  const [payoutCourseFilter, setPayoutCourseFilter] = useState('all');
+  const [payoutBatchFilter, setPayoutBatchFilter] = useState('all');
+  const [payoutAssignmentFilter, setPayoutAssignmentFilter] = useState('all');
+
+  const [selectedTeacherForPayout, setSelectedTeacherForPayout] = useState(null);
+  const [payoutForm, setPayoutForm] = useState({
+    payoutType: 'Per Class',
+    batchId: '',
+    monthYear: new Date().toISOString().substring(0, 7),
+    lectureNumber: 1,
+    lectureTopic: '',
+    lectureDate: new Date().toISOString().substring(0, 10),
+    amount: 0,
+    adminNotes: 'Teacher payout issued by Nova Administration.'
+  });
+  const [payoutModalMsg, setPayoutModalMsg] = useState('');
+  const [showPayoutConfirmModal, setShowPayoutConfirmModal] = useState(false);
+  const [isSubmittingPayout, setIsSubmittingPayout] = useState(false);
 
   // Teacher Lecture Session Logs State (Admin & Teacher)
   const [sessionLogs, setSessionLogs] = useState([]);
@@ -452,7 +472,7 @@ const Dashboard = () => {
     guardianPhone: '', whatsappNumber: '',
     college: '', district: '', preferredUniversity: '', rollNumber: '',
     academicCategory: 'SSC/HSC',
-    courseId: '', paymentAmount: ''
+    courseIds: [], paymentAmount: ''
   });
   const [createStudentMsg, setCreateStudentMsg] = useState('');
 
@@ -468,6 +488,7 @@ const Dashboard = () => {
     discountPercent: '',
     duration: '',
     lecturesCount: '',
+    teacherAttendanceThresholdMinutes: 90,
     syllabus: '',
     whoShouldJoin: '',
     overview: '',
@@ -827,16 +848,6 @@ const Dashboard = () => {
     topic: ''
   });
   const [editMaterialMsg, setEditMaterialMsg] = useState('');
-
-  // Payout Form State (Admin)
-  const [payoutForm, setPayoutForm] = useState({
-    teacher: '',
-    batch: '',
-    totalClasses: 12,
-    amount: 15000,
-    adminNotes: 'Verified by Nova Administration.'
-  });
-  const [payoutMsg, setPayoutMsg] = useState('');
 
   // Data Fetching
   const fetchStats = async () => {
@@ -1443,6 +1454,7 @@ const Dashboard = () => {
       price: Number(courseForm.price),
       discountPercent: courseForm.discountPercent ? Number(courseForm.discountPercent) : 0,
       lecturesCount: Number(courseForm.lecturesCount),
+      teacherAttendanceThresholdMinutes: courseForm.teacherAttendanceThresholdMinutes ? Number(courseForm.teacherAttendanceThresholdMinutes) : 90,
       syllabus: typeof courseForm.syllabus === 'string' ? courseForm.syllabus.split('\n').map(s => s.trim()).filter(Boolean) : courseForm.syllabus,
       whoShouldJoin: typeof courseForm.whoShouldJoin === 'string' ? courseForm.whoShouldJoin.split('\n').map(s => s.trim()).filter(Boolean) : courseForm.whoShouldJoin,
       features: typeof courseForm.features === 'string' ? courseForm.features.split('\n').map(f => f.trim()).filter(Boolean) : courseForm.features,
@@ -1466,7 +1478,7 @@ const Dashboard = () => {
       if (res.ok) {
         setCourseMsg(editingCourseId ? 'Course updated successfully!' : 'Course program created!');
         setEditingCourseId(null);
-        setCourseForm({ title: '', description: '', price: '', discountPercent: '', duration: '', lecturesCount: '', syllabus: '', whoShouldJoin: '', overview: '', features: '', image: '', segment: 'Academics' });
+        setCourseForm({ title: '', description: '', price: '', discountPercent: '', duration: '', lecturesCount: '', teacherAttendanceThresholdMinutes: 90, syllabus: '', whoShouldJoin: '', overview: '', features: '', image: '', segment: 'Academics' });
         setIsCourseModalOpen(false);
         await fetchCourses();
       } else {
@@ -1597,6 +1609,7 @@ const Dashboard = () => {
   // Admin User Modal Controls
   const handleOpenUserModal = (targetUser) => {
     setSelectedUserForEdit(targetUser);
+    const existingCourseIds = (targetUser.enrolledCourses || []).map(c => String(typeof c === 'object' && c ? c._id : c));
     setUserModalForm({
       name: targetUser.name || '',
       email: targetUser.email || '',
@@ -1610,6 +1623,7 @@ const Dashboard = () => {
       preferredUniversity: targetUser.preferredUniversity || '',
       rollNumber: targetUser.rollNumber || '',
       academicCategory: targetUser.academicCategory || 'SSC/HSC',
+      enrolledCourses: existingCourseIds,
       isApproved: targetUser.isApproved,
       role: targetUser.role,
       attendanceScore: targetUser.attendanceScore || 0,
@@ -1821,7 +1835,7 @@ const Dashboard = () => {
           guardianPhone: '', whatsappNumber: '',
           college: '', district: '', preferredUniversity: '', rollNumber: '',
           academicCategory: 'SSC/HSC',
-          courseId: '', paymentAmount: ''
+          courseIds: [], paymentAmount: ''
         });
         setIsCreateStudentOpen(false);
         await Promise.all([fetchUsers(), fetchStats()]);
@@ -1899,68 +1913,85 @@ const Dashboard = () => {
     if (!student || !student._id) return <span style={{ color: 'var(--text-muted)', fontStyle: 'italic', fontSize: '0.8rem' }}>Unassigned</span>;
     try {
       const studentIdStr = String(student._id);
-      
-      // Find assigned batch
-      const assignedBatch = (batches || []).find(b => {
+
+      // Collect all enrolled course objects
+      const enrolledRefs = Array.isArray(student.enrolledCourses) ? student.enrolledCourses : [];
+      let studentCourseObjs = enrolledRefs.map(cRef => {
+        if (!cRef) return null;
+        if (typeof cRef === 'object' && cRef.title) return cRef;
+        const cId = typeof cRef === 'object' && cRef._id ? String(cRef._id) : String(cRef);
+        return (coursesList || []).find(c => c && String(c._id) === cId) || { _id: cId, title: 'Enrolled Course' };
+      }).filter(Boolean);
+
+      // Find all batches where this student is enrolled
+      const studentBatches = (batches || []).filter(b => {
         if (!b) return false;
         const studentList = b.students || [];
         return studentList.some(s => s && String(typeof s === 'object' && s !== null ? s._id : s) === studentIdStr);
       });
 
-      let batchNameShort = assignedBatch ? assignedBatch.name : null;
-      let courseTitleShort = null;
-
-      if (assignedBatch && assignedBatch.course) {
-        courseTitleShort = (typeof assignedBatch.course === 'object' && assignedBatch.course !== null) ? assignedBatch.course.title : null;
-        if (!courseTitleShort && coursesList) {
-          const cObj = coursesList.find(c => c && String(c._id) === String(assignedBatch.course));
-          if (cObj) courseTitleShort = cObj.title;
-        }
-      }
-
-      if (!courseTitleShort && Array.isArray(student.enrolledCourses) && student.enrolledCourses.length > 0) {
-        const firstCourse = student.enrolledCourses[0];
-        if (firstCourse) {
-          courseTitleShort = (typeof firstCourse === 'object' && firstCourse !== null) ? firstCourse.title : null;
-          if (!courseTitleShort && coursesList) {
-            const cObj = coursesList.find(c => c && String(c._id) === String(firstCourse));
-            if (cObj) courseTitleShort = cObj.title;
+      // If no enrolledCourses array present, fallback to courses of assigned batches
+      if (studentCourseObjs.length === 0 && studentBatches.length > 0) {
+        studentBatches.forEach(b => {
+          if (b.course) {
+            const bCourse = typeof b.course === 'object' ? b.course : (coursesList || []).find(c => c && String(c._id) === String(b.course));
+            if (bCourse && !studentCourseObjs.some(sc => String(sc._id) === String(bCourse._id))) {
+              studentCourseObjs.push(bCourse);
+            }
           }
-        }
+        });
       }
 
-      if (!courseTitleShort && !batchNameShort) {
+      if (studentCourseObjs.length === 0) {
         return <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem', fontStyle: 'italic' }}>Unassigned</span>;
       }
 
       return (
-        <div style={{ 
-          background: 'rgba(255, 255, 255, 0.03)', 
-          border: '1px solid rgba(255, 255, 255, 0.07)', 
-          borderRadius: 'var(--radius-md)', 
-          padding: '8px 12px'
-        }}>
-          <div style={{ fontWeight: 800, fontSize: '0.84rem', color: 'var(--text-main)', marginBottom: '4px' }}>
-            {courseTitleShort || 'No Course'}
-          </div>
-          <div>
-            {batchNameShort ? (
-              <span style={{ 
-                fontSize: '0.73rem', 
-                fontWeight: 800, 
-                color: '#F59E0B', 
-                background: 'rgba(245, 158, 11, 0.15)', 
-                border: '1px solid rgba(245, 158, 11, 0.3)', 
-                padding: '3px 10px', 
-                borderRadius: 'var(--radius-full)', 
-                display: 'inline-block' 
-              }}>
-                {batchNameShort}
-              </span>
-            ) : (
-              <span style={{ color: 'var(--text-muted)', fontSize: '0.73rem', fontStyle: 'italic' }}>No Batch Assigned</span>
-            )}
-          </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          {studentCourseObjs.map((course, idx) => {
+            const courseIdStr = String(course._id || course);
+            // Find batch assigned for THIS specific course
+            const matchingBatch = studentBatches.find(b => {
+              const bCourseId = typeof b.course === 'object' ? String(b.course?._id) : String(b.course);
+              return bCourseId === courseIdStr;
+            }) || (studentBatches.length > 0 && idx === 0 ? studentBatches[0] : null);
+
+            const batchName = matchingBatch ? matchingBatch.name : null;
+
+            return (
+              <div 
+                key={course._id || idx}
+                style={{ 
+                  background: 'rgba(255, 255, 255, 0.03)', 
+                  border: '1px solid rgba(255, 255, 255, 0.07)', 
+                  borderRadius: 'var(--radius-md)', 
+                  padding: '8px 12px'
+                }}
+              >
+                <div style={{ fontWeight: 800, fontSize: '0.84rem', color: 'var(--text-main)', marginBottom: '4px' }}>
+                  {course.title || 'Course Program'}
+                </div>
+                <div>
+                  {batchName ? (
+                    <span style={{ 
+                      fontSize: '0.73rem', 
+                      fontWeight: 800, 
+                      color: '#F59E0B', 
+                      background: 'rgba(245, 158, 11, 0.15)', 
+                      border: '1px solid rgba(245, 158, 11, 0.3)', 
+                      padding: '3px 10px', 
+                      borderRadius: 'var(--radius-full)', 
+                      display: 'inline-block' 
+                    }}>
+                      {batchName}
+                    </span>
+                  ) : (
+                    <span style={{ color: 'var(--text-muted)', fontSize: '0.73rem', fontStyle: 'italic' }}>No Batch Assigned</span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
         </div>
       );
     } catch (err) {
@@ -2566,6 +2597,115 @@ const Dashboard = () => {
         setPayoutMsg(data.message || 'Failed to create payout entry');
       }
     } catch (err) { setPayoutMsg('Server error creating payout entry'); }
+  };
+
+  // Open Issue Payment Modal for Teacher
+  const handleOpenIssuePayoutModal = (teacher) => {
+    setSelectedTeacherForPayout(teacher);
+    setPayoutModalMsg('');
+
+    // Find teacher's assigned batches
+    const teacherBatches = (batches || []).filter(b => {
+      if (!b) return false;
+      const tList = b.teachers || (b.teacher ? [b.teacher] : []);
+      return tList.some(t => String(typeof t === 'object' && t ? t._id : t) === String(teacher._id));
+    });
+
+    const defaultBatchId = teacherBatches.length > 0 ? teacherBatches[0]._id : '';
+    const initialAmount = teacher.paymentAmount ? Number(teacher.paymentAmount) : 0;
+
+    setPayoutForm({
+      payoutType: teacher.paymentType === 'Monthly' ? 'Monthly' : 'Per Class',
+      batchId: defaultBatchId,
+      month: '',
+      year: '',
+      monthYear: '',
+      selectedLectureId: '',
+      lectureNumber: 1,
+      lectureTopic: '',
+      lectureDate: new Date().toISOString().substring(0, 10),
+      amount: initialAmount,
+      adminNotes: 'Teacher payout issued by Nova Administration.'
+    });
+  };
+
+  // Review Payout Form before showing confirmation modal
+  const handleReviewPayoutForm = (e) => {
+    if (e && e.preventDefault) e.preventDefault();
+    setPayoutModalMsg('');
+
+    if (payoutForm.payoutType === 'Monthly') {
+      if (!payoutForm.month || !payoutForm.year || !payoutForm.monthYear) {
+        setPayoutModalMsg('Please select both a month and a year from the dropdown menus before issuing payment.');
+        return;
+      }
+    }
+
+    if (payoutForm.payoutType === 'Per Class') {
+      if (!payoutForm.lectureNumber || Number(payoutForm.lectureNumber) < 1) {
+        setPayoutModalMsg('Please enter or select a valid conducted lecture number.');
+        return;
+      }
+    }
+
+    if (!payoutForm.amount || Number(payoutForm.amount) <= 0) {
+      setPayoutModalMsg('Please input a valid payout amount in BDT.');
+      return;
+    }
+
+    setShowPayoutConfirmModal(true);
+  };
+
+  // Submit Issue Payment after confirmation
+  const handleConfirmIssuePayout = async () => {
+    if (!selectedTeacherForPayout) return;
+    try {
+      setIsSubmittingPayout(true);
+      setPayoutModalMsg('');
+
+      const targetBatchObj = (batches || []).find(b => String(b._id) === String(payoutForm.batchId));
+      const targetCourseId = targetBatchObj ? (typeof targetBatchObj.course === 'object' ? targetBatchObj.course?._id : targetBatchObj.course) : undefined;
+
+      let formattedMonthYear = payoutForm.monthYear;
+      if (payoutForm.payoutType === 'Monthly' && payoutForm.month && payoutForm.year) {
+        formattedMonthYear = `${payoutForm.month} ${payoutForm.year}`;
+      }
+
+      const res = await fetch(`${API_BASE_URL}/payouts`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          teacher: selectedTeacherForPayout._id,
+          batch: payoutForm.batchId || undefined,
+          course: targetCourseId,
+          payoutType: payoutForm.payoutType,
+          lectureNumber: payoutForm.payoutType === 'Per Class' ? payoutForm.lectureNumber : undefined,
+          lectureTopic: payoutForm.payoutType === 'Per Class' ? payoutForm.lectureTopic : undefined,
+          lectureDate: payoutForm.payoutType === 'Per Class' ? payoutForm.lectureDate : undefined,
+          monthYear: payoutForm.payoutType === 'Monthly' ? formattedMonthYear : undefined,
+          amount: Number(payoutForm.amount),
+          adminNotes: payoutForm.adminNotes
+        })
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || 'Failed to issue teacher payout');
+      }
+
+      setShowPayoutConfirmModal(false);
+      setSelectedTeacherForPayout(null);
+      await fetchPayouts();
+      alert(`Success! Payment of ৳${Number(payoutForm.amount).toLocaleString()} issued to ${selectedTeacherForPayout.name}.`);
+    } catch (err) {
+      setPayoutModalMsg(err.message || 'Error issuing payout');
+      setShowPayoutConfirmModal(false);
+    } finally {
+      setIsSubmittingPayout(false);
+    }
   };
 
   const handleMarkPayoutPaid = async (payoutId) => {
@@ -3623,17 +3763,69 @@ const Dashboard = () => {
                           />
                         </div>
 
-                        <div>
-                          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '4px' }}>Assign Course</label>
-                          <select 
-                            value={newStudentForm.courseId} onChange={e => setNewStudentForm({ ...newStudentForm, courseId: e.target.value })}
-                            style={{ width: '100%', padding: '12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.9)', color: 'var(--text-main)', outline: 'none' }}
-                          >
-                            <option value="">-- Select Course --</option>
-                            {(coursesList || []).filter(c => c.price > 0 && !c.isTestModule).map(c => (
-                              <option key={c._id} value={c._id}>{c.title}</option>
-                            ))}
-                          </select>
+                        <div style={{ gridColumn: 'span 2' }}>
+                          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '6px', color: 'var(--text-main)' }}>
+                            Assign Enrolled Courses (Multiple Selection)
+                          </label>
+                          <div style={{
+                            display: 'grid',
+                            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                            gap: '10px',
+                            maxHeight: '180px',
+                            overflowY: 'auto',
+                            padding: '12px',
+                            background: 'rgba(255,255,255,0.02)',
+                            border: '1px solid var(--border-color)',
+                            borderRadius: 'var(--radius-md)'
+                          }}>
+                            {(coursesList || []).filter(c => c.price > 0 && !c.isTestModule).map(c => {
+                              const isSelected = (newStudentForm.courseIds || []).includes(c._id);
+                              return (
+                                <label 
+                                  key={c._id} 
+                                  style={{ 
+                                    display: 'flex', 
+                                    alignItems: 'center', 
+                                    gap: '10px', 
+                                    fontSize: '0.85rem', 
+                                    padding: '8px 12px', 
+                                    borderRadius: 'var(--radius-sm)', 
+                                    background: isSelected ? 'rgba(34, 197, 94, 0.12)' : 'rgba(255,255,255,0.03)', 
+                                    border: isSelected ? '1px solid var(--secondary-color)' : '1px solid rgba(255,255,255,0.08)',
+                                    cursor: 'pointer',
+                                    transition: 'all 0.15s ease'
+                                  }}
+                                >
+                                  <input 
+                                    type="checkbox"
+                                    checked={isSelected}
+                                    onChange={(e) => {
+                                      const currentIds = newStudentForm.courseIds || [];
+                                      let updatedIds = [];
+                                      if (e.target.checked) {
+                                        updatedIds = [...currentIds, c._id];
+                                      } else {
+                                        updatedIds = currentIds.filter(id => id !== c._id);
+                                      }
+                                      const totalFee = (coursesList || [])
+                                        .filter(course => updatedIds.includes(course._id))
+                                        .reduce((sum, course) => sum + Number(course.price || 0), 0);
+                                      
+                                      setNewStudentForm({
+                                        ...newStudentForm,
+                                        courseIds: updatedIds,
+                                        paymentAmount: totalFee > 0 ? String(totalFee) : ''
+                                      });
+                                    }}
+                                  />
+                                  <div style={{ flex: 1, minWidth: 0 }}>
+                                    <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--text-main)' }}>{c.title}</div>
+                                    <div style={{ fontSize: '0.75rem', color: 'var(--secondary-color)', fontWeight: 700 }}>৳ {c.price ? c.price.toLocaleString() : '0'}</div>
+                                  </div>
+                                </label>
+                              );
+                            })}
+                          </div>
                         </div>
 
                         <div>
@@ -5181,6 +5373,21 @@ const Dashboard = () => {
                               />
                             </div>
 
+                             <div>
+                              <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 800, marginBottom: '4px', color: 'var(--secondary-color)' }}>
+                                ⏱️ Teacher Attendance Threshold (Minutes) *
+                              </label>
+                              <input 
+                                type="number" 
+                                min="1" 
+                                required
+                                placeholder="e.g. 90 or 130"
+                                value={courseForm.teacherAttendanceThresholdMinutes !== undefined ? courseForm.teacherAttendanceThresholdMinutes : 90} 
+                                onChange={e => setCourseForm({ ...courseForm, teacherAttendanceThresholdMinutes: e.target.value })}
+                                style={{ width: '100%', padding: '10px', borderRadius: 'var(--radius-md)', border: '1.5px solid var(--secondary-color)', background: 'rgba(7,10,19,0.95)', color: '#FFFFFF', fontWeight: 800 }}
+                              />
+                            </div>
+
                             <div>
                               <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '4px' }}>Course Segment / Category *</label>
                               <select 
@@ -5321,6 +5528,9 @@ const Dashboard = () => {
                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '10px', fontWeight: 600 }}>
                               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: 'rgba(255,255,255,0.04)', padding: '2px 8px', borderRadius: '4px' }}>⏱ {c.duration || 'N/A'}</span>
                               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: 'rgba(255,255,255,0.04)', padding: '2px 8px', borderRadius: '4px' }}>📚 {c.lecturesCount || 0} Classes</span>
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: 'rgba(168, 85, 247, 0.12)', color: '#C084FC', padding: '2px 8px', borderRadius: '4px', fontWeight: 700 }}>
+                                ⏱️ Teacher Threshold: {c.teacherAttendanceThresholdMinutes || 90} Mins
+                              </span>
                               {Boolean(c.mockTestsCount && Number(c.mockTestsCount) > 0) && (
                                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: 'rgba(59, 130, 246, 0.12)', color: '#3B82F6', padding: '2px 8px', borderRadius: '4px' }}>📝 {c.mockTestsCount} Mock Tests</span>
                               )}
@@ -5346,6 +5556,7 @@ const Dashboard = () => {
                                   lecturesCount: c.lecturesCount,
                                   mockTestsCount: c.mockTestsCount || '',
                                   materialsCount: c.materialsCount || '',
+                                  teacherAttendanceThresholdMinutes: c.teacherAttendanceThresholdMinutes || 90,
                                   syllabus: Array.isArray(c.syllabus) ? c.syllabus.join('\n') : c.syllabus || '',
                                   whoShouldJoin: Array.isArray(c.whoShouldJoin) ? c.whoShouldJoin.join('\n') : c.whoShouldJoin || '',
                                   overview: c.overview || '',
@@ -6327,7 +6538,8 @@ const Dashboard = () => {
                               const mins = dur % 60;
                               const durStr = log.status === 'Live' ? null : (hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m`);
                               const isLive = log.status === 'Live';
-                              const teacherPresent = isLive || (log.teacherStatus ? log.teacherStatus === 'Present' : dur >= 90);
+                              const courseThreshold = log.course?.teacherAttendanceThresholdMinutes || (coursesList.find(c => String(c._id) === String(log.course?._id || log.course))?.teacherAttendanceThresholdMinutes) || 90;
+                              const teacherPresent = isLive || (log.teacherStatus ? log.teacherStatus === 'Present' : dur >= courseThreshold);
 
                               return (
                                 <tr
@@ -8670,9 +8882,166 @@ const Dashboard = () => {
                       )}
                     </div>
                   );
+                })() : user.role === 'teacher' ? (() => {
+                  /* ----------------------------------------------------
+                      B. TEACHER VIEW: INSTRUCTOR PAYMENT LEDGER & STATS
+                     ---------------------------------------------------- */
+                  const totalReceived = payouts.reduce((sum, p) => sum + (p.amount || 0), 0);
+                  const totalCount = payouts.length;
+                  const latestPayout = payouts.length > 0 ? payouts[0] : null;
+
+                  return (
+                    <div>
+                      {/* Header Banner */}
+                      <div className="glass-panel" style={{ padding: '20px 24px', borderRadius: 'var(--radius-xl)', marginBottom: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '14px' }}>
+                        <div>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'rgba(34, 197, 94, 0.12)', border: '1px solid rgba(34, 197, 94, 0.25)', padding: '3px 10px', borderRadius: 'var(--radius-full)', color: '#22C55E', fontSize: '0.74rem', fontWeight: 800, marginBottom: '6px' }}>
+                            <DollarSign size={14} /> INSTRUCTOR COMPENSATION RECEIPTS
+                          </div>
+                          <h3 style={{ fontSize: '1.35rem', fontWeight: 900, margin: 0, color: 'var(--text-main)' }}>
+                            My Teacher Payment Ledger
+                          </h3>
+                          <p style={{ color: 'var(--text-muted)', fontSize: '0.84rem', margin: '4px 0 0 0' }}>
+                            Track all class session payouts &amp; monthly compensation issued by Nova Administration.
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Stat Summary Widgets Grid */}
+                      <div className="payments-stat-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px', marginBottom: '24px' }}>
+                        <div className="stat-widget-card" style={{ borderTop: '3px solid #22C55E', padding: '18px', background: 'rgba(13, 20, 38, 0.75)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-color)' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+                            <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-muted)' }}>Total Received Payments</span>
+                            <div style={{ background: 'rgba(34, 197, 94, 0.12)', color: '#22C55E', padding: '6px', borderRadius: 'var(--radius-md)' }}>
+                              <CreditCard size={18} />
+                            </div>
+                          </div>
+                          <div style={{ fontSize: '1.4rem', fontWeight: 900, color: 'var(--secondary-color)' }}>
+                            ৳ {totalReceived.toLocaleString()} <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>BDT</span>
+                          </div>
+                          <div style={{ color: '#22C55E', fontSize: '0.75rem', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                            <CheckCircle2 size={12} /> Total Verified Payouts
+                          </div>
+                        </div>
+
+                        <div className="stat-widget-card" style={{ borderTop: '3px solid #3B82F6', padding: '18px', background: 'rgba(13, 20, 38, 0.75)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-color)' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+                            <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-muted)' }}>Total Payout Records</span>
+                            <div style={{ background: 'rgba(59, 130, 246, 0.12)', color: '#3B82F6', padding: '6px', borderRadius: 'var(--radius-md)' }}>
+                              <BookOpen size={18} />
+                            </div>
+                          </div>
+                          <div style={{ fontSize: '1.4rem', fontWeight: 900, color: 'var(--text-main)' }}>
+                            {totalCount} <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>Records</span>
+                          </div>
+                          <div style={{ color: '#3B82F6', fontSize: '0.75rem', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                            <CheckCircle2 size={12} /> Issued Compensation Records
+                          </div>
+                        </div>
+
+                        <div className="stat-widget-card" style={{ borderTop: '3px solid #F59E0B', padding: '18px', background: 'rgba(13, 20, 38, 0.75)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-color)' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+                            <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-muted)' }}>Latest Payment Received</span>
+                            <div style={{ background: 'rgba(245, 158, 11, 0.12)', color: '#F59E0B', padding: '6px', borderRadius: 'var(--radius-md)' }}>
+                              <Calendar size={18} />
+                            </div>
+                          </div>
+                          <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--cta-color)' }}>
+                            {latestPayout ? `৳ ${latestPayout.amount.toLocaleString()} BDT` : 'N/A'}
+                          </div>
+                          <div style={{ color: '#F59E0B', fontSize: '0.75rem', marginTop: '4px' }}>
+                            {latestPayout && (latestPayout.paidAt || latestPayout.createdAt)
+                              ? new Date(latestPayout.paidAt || latestPayout.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+                              : 'No payment history yet'}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Payout Receipts Table */}
+                      <div className="glass-panel" style={{ padding: '24px', borderRadius: 'var(--radius-xl)', overflowX: 'auto' }}>
+                        <h4 style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--text-main)', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <DollarSign size={18} style={{ color: 'var(--secondary-color)' }} /> Issued Payout Records
+                        </h4>
+                        <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.88rem' }}>
+                          <thead>
+                            <tr style={{ borderBottom: '1px solid var(--border-color)', color: 'var(--text-muted)', fontSize: '0.72rem', textTransform: 'uppercase', fontWeight: 800 }}>
+                              <th style={{ padding: '12px' }}>Date &amp; Time</th>
+                              <th style={{ padding: '12px' }}>Batch / Course</th>
+                              <th style={{ padding: '12px' }}>Payment Mode &amp; Details</th>
+                              <th style={{ padding: '12px' }}>Transaction Ref</th>
+                              <th style={{ padding: '12px' }}>Amount (BDT)</th>
+                              <th style={{ padding: '12px' }}>Status</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {payouts.length === 0 ? (
+                              <tr>
+                                <td colSpan={6} style={{ padding: '36px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.88rem', fontStyle: 'italic' }}>
+                                  No payment receipts recorded for your account yet.
+                                </td>
+                              </tr>
+                            ) : (
+                              payouts.map(p => {
+                                const dateStr = p.paidAt || p.createdAt ? new Date(p.paidAt || p.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'N/A';
+                                const batchName = p.batch?.name || (p.course?.title ? `${p.course.title}` : 'General Payout');
+                                
+                                return (
+                                  <tr key={p._id} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
+                                    <td style={{ padding: '14px 12px', fontWeight: 600, fontSize: '0.82rem', color: 'var(--text-main)' }}>
+                                      {dateStr}
+                                    </td>
+                                    <td style={{ padding: '14px 12px', fontWeight: 700, color: 'var(--secondary-color)' }}>
+                                      {batchName}
+                                    </td>
+                                    <td style={{ padding: '14px 12px' }}>
+                                      <div style={{ fontWeight: 700, color: 'var(--text-main)', fontSize: '0.85rem' }}>
+                                        {p.payoutType === 'Monthly' ? `Monthly Payout (${p.monthYear || 'Month'})` : `Per Class - Lecture #${p.lectureNumber || 1}`}
+                                      </div>
+                                      {p.lectureTopic && (
+                                        <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                                          Topic: {p.lectureTopic}
+                                        </div>
+                                      )}
+                                      {p.adminNotes && (
+                                        <div style={{ fontSize: '0.74rem', color: 'rgba(255,255,255,0.5)', fontStyle: 'italic', marginTop: '2px' }}>
+                                          Note: {p.adminNotes}
+                                        </div>
+                                      )}
+                                    </td>
+                                    <td style={{ padding: '14px 12px', fontFamily: 'monospace', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                                      {p.transactionId || 'PAYOUT-' + p._id.substring(0, 8)}
+                                    </td>
+                                    <td style={{ padding: '14px 12px', fontWeight: 900, fontSize: '0.95rem', color: 'var(--secondary-color)' }}>
+                                      ৳ {p.amount ? p.amount.toLocaleString() : 0}
+                                    </td>
+                                    <td style={{ padding: '14px 12px' }}>
+                                      <span style={{
+                                        padding: '4px 10px',
+                                        borderRadius: 'var(--radius-full)',
+                                        fontSize: '0.74rem',
+                                        fontWeight: 800,
+                                        background: 'rgba(34,197,94,0.15)',
+                                        color: 'var(--secondary-color)',
+                                        border: '1px solid rgba(34,197,94,0.3)',
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '4px'
+                                      }}>
+                                        <CheckCircle2 size={12} /> Issued &amp; Paid
+                                      </span>
+                                    </td>
+                                  </tr>
+                                );
+                              })
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  );
                 })() : (() => {
                   /* ----------------------------------------------------
-                      B. ADMIN VIEW: STUDENT PAYMENTS & TEACHER PAYOUTS
+                      C. ADMIN VIEW: STUDENT PAYMENTS & TEACHER PAYOUTS
                      ---------------------------------------------------- */
                   const allPaidCourses = (coursesList || []).filter(c => c.price > 0 && !c.isTestModule);
 
@@ -8725,161 +9094,99 @@ const Dashboard = () => {
                         return sum + price;
                       }
                     }
-                    return sum + 5000; // default estimated fee fallback if course details undefined
+                    return sum + 5000;
                   }, 0);
 
-                  const avgFeePerStudent = enrolledStudentsList.length > 0 ? Math.round(totalRevenueCollected / enrolledStudentsList.length) : 0;
-                  const estimatedNetProfit = Math.round(totalRevenueCollected * 0.85);
+                  const estimatedNetProfit = Math.round(totalRevenueCollected * 0.82);
 
                   return (
                     <div>
                       {/* Sub-Tab Navigation Header (Student Payments vs Teacher Payouts) */}
-                      <div style={{ display: 'flex', gap: '10px', marginBottom: '20px', flexWrap: 'wrap', borderBottom: '1px solid var(--border-color)', paddingBottom: '14px' }}>
-                        <button
-                          onClick={() => setAdminPaymentSubTab('students')}
-                          style={{
-                            padding: '9px 18px',
-                            borderRadius: 'var(--radius-md)',
-                            fontWeight: 800,
-                            fontSize: '0.86rem',
-                            border: 'none',
-                            cursor: 'pointer',
-                            background: adminPaymentSubTab === 'students' ? 'var(--secondary-color)' : 'rgba(255, 255, 255, 0.05)',
-                            color: adminPaymentSubTab === 'students' ? '#070A13' : 'var(--text-main)',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '7px',
-                            boxShadow: adminPaymentSubTab === 'students' ? 'var(--shadow-glow-emerald)' : 'none',
-                            transition: 'all 0.2s ease'
-                          }}
-                        >
-                          <Users size={16} /> Student Course Payments ({enrolledStudentsList.length})
-                        </button>
-
-                        <button
-                          onClick={() => setAdminPaymentSubTab('teachers')}
-                          style={{
-                            padding: '9px 18px',
-                            borderRadius: 'var(--radius-md)',
-                            fontWeight: 800,
-                            fontSize: '0.86rem',
-                            border: 'none',
-                            cursor: 'pointer',
-                            background: adminPaymentSubTab === 'teachers' ? 'var(--secondary-color)' : 'rgba(255, 255, 255, 0.05)',
-                            color: adminPaymentSubTab === 'teachers' ? '#070A13' : 'var(--text-main)',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '7px',
-                            boxShadow: adminPaymentSubTab === 'teachers' ? 'var(--shadow-glow-emerald)' : 'none',
-                            transition: 'all 0.2s ease'
-                          }}
-                        >
-                          <UserCheck size={16} /> Teacher Payouts ({payouts.length})
-                        </button>
+                      <div className="glass-panel" style={{ padding: '16px 20px', borderRadius: 'var(--radius-xl)', marginBottom: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '14px' }}>
+                        <div style={{ display: 'flex', gap: '10px' }}>
+                          <button 
+                            type="button" 
+                            onClick={() => setAdminPaymentSubTab('students')}
+                            className={`btn ${adminPaymentSubTab === 'students' ? 'btn-primary' : 'btn-secondary'}`}
+                            style={{ padding: '8px 18px', fontSize: '0.85rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                          >
+                            <CreditCard size={16} /> Student Payments ({enrolledStudentsList.length})
+                          </button>
+                          <button 
+                            type="button" 
+                            onClick={() => setAdminPaymentSubTab('teachers')}
+                            className={`btn ${adminPaymentSubTab === 'teachers' ? 'btn-primary' : 'btn-secondary'}`}
+                            style={{ padding: '8px 18px', fontSize: '0.85rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                          >
+                            <UserCheck size={16} /> Teacher Payouts ({users.filter(u => u.role === 'teacher').length})
+                          </button>
+                        </div>
                       </div>
 
-                      {/* TAB VIEW 1: STUDENT COURSE PAYMENTS */}
+                      {/* TAB VIEW 1: STUDENT PAYMENTS */}
                       {adminPaymentSubTab === 'students' && (
                         <div>
-                          {/* Course Selection Dropdown & Search Filter Bar */}
-                          <div className="glass-panel" style={{ padding: '16px 20px', borderRadius: 'var(--radius-xl)', marginBottom: '20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '14px' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', flex: 1, minWidth: '260px' }}>
-                              <div style={{ minWidth: '220px' }}>
-                                <label style={{ display: 'block', fontSize: '0.7rem', textTransform: 'uppercase', color: '#3B82F6', fontWeight: 800, marginBottom: '3px', letterSpacing: '0.5px' }}>
-                                  Select Course Program *
-                                </label>
-                                <select
-                                  value={adminPaymentCourseFilter}
-                                  onChange={e => setAdminPaymentCourseFilter(e.target.value)}
-                                  style={{
-                                    width: '100%',
-                                    padding: '9px 12px',
-                                    background: 'rgba(7, 10, 19, 0.95)',
-                                    border: '1.5px solid #3B82F6',
-                                    borderRadius: 'var(--radius-sm)',
-                                    color: '#FFFFFF',
-                                    fontSize: '0.85rem',
-                                    fontWeight: 700,
-                                    outline: 'none',
-                                    cursor: 'pointer'
-                                  }}
-                                >
-                                  <option value="all" style={{ background: '#0D1426' }}>-- All Course Programs ({allPaidCourses.length}) --</option>
-                                  {allPaidCourses.map(c => (
-                                    <option key={c._id} value={c._id} style={{ background: '#0D1426', color: '#FFF' }}>
-                                      {c.title} ({c.price.toLocaleString()} BDT)
-                                    </option>
-                                  ))}
-                                </select>
-                              </div>
-
-                              <div style={{ flex: 1, minWidth: '200px' }}>
-                                <label style={{ display: 'block', fontSize: '0.7rem', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 800, marginBottom: '3px' }}>
-                                  Search Student Record
-                                </label>
-                                <div style={{ position: 'relative' }}>
-                                  <Search size={15} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-                                  <input 
-                                    type="text"
-                                    placeholder="Search by student name, phone..."
-                                    value={adminPaymentSearch}
-                                    onChange={e => setAdminPaymentSearch(e.target.value)}
-                                    style={{ width: '100%', padding: '9px 12px 9px 32px', background: 'rgba(255,255,255,0.03)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-sm)', color: '#FFF', fontSize: '0.82rem', outline: 'none' }}
-                                  />
-                                </div>
-                              </div>
+                          {/* Search & Course Filter Controls */}
+                          <div className="glass-panel" style={{ padding: '16px 20px', borderRadius: 'var(--radius-xl)', marginBottom: '20px', display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center', justifyContent: 'space-between' }}>
+                            <div style={{ position: 'relative', flex: 1, minWidth: '240px' }}>
+                              <Search size={16} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                              <input 
+                                type="text" 
+                                placeholder="Search student name, phone, or roll number..." 
+                                value={adminPaymentSearch}
+                                onChange={e => setAdminPaymentSearch(e.target.value)}
+                                style={{ width: '100%', padding: '9px 12px 9px 36px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)', fontSize: '0.84rem' }}
+                              />
                             </div>
+
+                            <select 
+                              value={adminPaymentCourseFilter}
+                              onChange={e => setAdminPaymentCourseFilter(e.target.value)}
+                              style={{ padding: '9px 12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.9)', color: 'var(--text-main)', fontSize: '0.84rem' }}
+                            >
+                              <option value="all">All Academic &amp; Admission Courses</option>
+                              {allPaidCourses.map(c => (
+                                <option key={c._id} value={c._id}>{c.title}</option>
+                              ))}
+                            </select>
                           </div>
 
-                          {/* Summary Stats Cards - Symmetric 4-Card Grid */}
-                          <div className="payments-stat-grid">
+                          {/* Stat Summary Widget Cards */}
+                          <div className="payments-stat-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px', marginBottom: '24px' }}>
                             <div className="stat-widget-card" style={{ borderTop: '3px solid #22C55E', padding: '16px 18px' }}>
                               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-                                <span className="stat-lbl" style={{ margin: 0, fontSize: '0.76rem' }}>Collection Revenue</span>
+                                <span className="stat-lbl" style={{ margin: 0, fontSize: '0.76rem' }}>Enrolled Students</span>
                                 <div className="stat-icon-badge" style={{ background: 'rgba(34, 197, 94, 0.12)', color: '#22C55E', padding: '6px' }}>
-                                  <CreditCard size={16} />
+                                  <Users size={16} />
                                 </div>
                               </div>
-                              <div className="stat-val" style={{ fontSize: '1.3rem' }}>{totalRevenueCollected.toLocaleString()} <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>BDT</span></div>
+                              <div className="stat-val" style={{ fontSize: '1.3rem' }}>{enrolledStudentsList.length} <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>Students</span></div>
                               <div className="stat-trend" style={{ color: '#22C55E', fontSize: '0.75rem', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                <CheckCircle2 size={12} /> Verified Student Payments
+                                <CheckCircle2 size={12} /> Active Registrations
                               </div>
                             </div>
 
                             <div className="stat-widget-card" style={{ borderTop: '3px solid #3B82F6', padding: '16px 18px' }}>
                               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-                                <span className="stat-lbl" style={{ margin: 0, fontSize: '0.76rem' }}>Registered Students</span>
+                                <span className="stat-lbl" style={{ margin: 0, fontSize: '0.76rem' }}>Total Tuition Revenue</span>
                                 <div className="stat-icon-badge" style={{ background: 'rgba(59, 130, 246, 0.12)', color: '#3B82F6', padding: '6px' }}>
-                                  <Users size={16} />
+                                  <CreditCard size={16} />
                                 </div>
                               </div>
-                              <div className="stat-val" style={{ fontSize: '1.3rem' }}>{enrolledStudentsList.length} <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>Students</span></div>
+                              <div className="stat-val" style={{ fontSize: '1.3rem' }}>{totalRevenueCollected.toLocaleString()} <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>BDT</span></div>
                               <div className="stat-trend" style={{ color: '#3B82F6', fontSize: '0.75rem', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                <GraduationCap size={12} /> Active Paid Enrollments
-                              </div>
-                            </div>
-
-                            <div className="stat-widget-card" style={{ borderTop: '3px solid #EAB308', padding: '16px 18px' }}>
-                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-                                <span className="stat-lbl" style={{ margin: 0, fontSize: '0.76rem' }}>Average Fee per Student</span>
-                                <div className="stat-icon-badge" style={{ background: 'rgba(234, 179, 8, 0.12)', color: '#EAB308', padding: '6px' }}>
-                                  <TrendingUp size={16} />
-                                </div>
-                              </div>
-                              <div className="stat-val" style={{ fontSize: '1.3rem' }}>{avgFeePerStudent.toLocaleString()} <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>BDT</span></div>
-                              <div className="stat-trend" style={{ color: '#EAB308', fontSize: '0.75rem', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                <TrendingUp size={12} /> Course Yield Metric
+                                <CreditCard size={12} /> Tuition Revenue
                               </div>
                             </div>
 
                             <div className="stat-widget-card" style={{ borderTop: '3px solid #A855F7', padding: '16px 18px' }}>
                               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-                                <span className="stat-lbl" style={{ margin: 0, fontSize: '0.76rem' }}>Estimated Net Profit</span>
+                                <span className="stat-lbl" style={{ margin: 0, fontSize: '0.76rem' }}>Estimated Profit</span>
                                 <div className="stat-icon-badge" style={{ background: 'rgba(168, 85, 247, 0.12)', color: '#A855F7', padding: '6px' }}>
                                   <DollarSign size={16} />
                                 </div>
                               </div>
-                              <div className="stat-val" style={{ fontSize: '1.3rem', color: '#A855F7' }}>{estimatedNetProfit.toLocaleString()} <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>BDT</span></div>
+                              <div className="stat-val" style={{ fontSize: '1.3rem' }}>{estimatedNetProfit.toLocaleString()} <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>BDT</span></div>
                               <div className="stat-trend" style={{ color: '#A855F7', fontSize: '0.75rem', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
                                 <DollarSign size={12} /> Net Platform Revenue
                               </div>
@@ -8916,11 +9223,12 @@ const Dashboard = () => {
                                     {enrolledStudentsList.map((st, idx) => {
                                       const stCourses = (st.enrolledCourses || []).map(cRef => typeof cRef === 'object' && cRef ? cRef : (coursesList || []).find(c => String(c._id) === String(cRef))).filter(Boolean);
                                       const primaryCourse = stCourses.length > 0 ? stCourses[0] : (allPaidCourses.find(c => String(c._id) === String(adminPaymentCourseFilter)) || allPaidCourses[0]);
-                                      const feeAmount = primaryCourse ? (primaryCourse.discountPercent > 0 ? Math.round(primaryCourse.price * (1 - primaryCourse.discountPercent / 100)) : primaryCourse.price) : 5000;
+                                      const totalFeeAmount = stCourses.length > 0 
+                                         ? stCourses.reduce((sum, c) => sum + (c.discountPercent > 0 ? Math.round(c.price * (1 - c.discountPercent / 100)) : (c.price || 0)), 0)
+                                         : (primaryCourse ? (primaryCourse.discountPercent > 0 ? Math.round(primaryCourse.price * (1 - primaryCourse.discountPercent / 100)) : primaryCourse.price) : 5000);
 
                                       return (
                                         <tr key={st._id || idx} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)', background: idx % 2 === 0 ? 'transparent' : 'rgba(255,255,255,0.01)' }}>
-                                          {/* Student Profile */}
                                           <td style={{ padding: '12px' }}>
                                             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                                               {renderUserAvatar(st, 34)}
@@ -8932,32 +9240,37 @@ const Dashboard = () => {
                                               </div>
                                             </div>
                                           </td>
-
-                                          {/* Academic Level */}
                                           <td style={{ padding: '12px' }}>
                                             <span style={{ fontSize: '0.76rem', color: 'var(--text-main)', fontWeight: 600 }}>
                                               {st.academicCategory || 'SSC/HSC'}
                                             </span>
                                           </td>
-
-                                          {/* Enrolled Course */}
                                           <td style={{ padding: '12px' }}>
-                                            <div style={{ fontWeight: 800, color: 'var(--text-main)', fontSize: '0.86rem' }}>
-                                              {primaryCourse?.title || 'Selected Course Program'}
-                                            </div>
-                                            <span style={{ fontSize: '0.7rem', color: '#3B82F6', fontWeight: 700 }}>
-                                              {primaryCourse?.segment || 'Academics'}
-                                            </span>
+                                            {stCourses.length > 0 ? (
+                                              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                                {stCourses.map(c => (
+                                                  <div key={c._id} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                    <span style={{ fontWeight: 800, color: 'var(--text-main)', fontSize: '0.82rem' }}>{c.title}</span>
+                                                    <span style={{ fontSize: '0.68rem', color: '#3B82F6', fontWeight: 700, background: 'rgba(59,130,246,0.1)', padding: '2px 6px', borderRadius: '4px' }}>{c.segment || 'Course'}</span>
+                                                  </div>
+                                                ))}
+                                              </div>
+                                            ) : (
+                                              <div>
+                                                <div style={{ fontWeight: 800, color: 'var(--text-main)', fontSize: '0.86rem' }}>
+                                                  {primaryCourse?.title || 'Selected Course Program'}
+                                                </div>
+                                                <span style={{ fontSize: '0.7rem', color: '#3B82F6', fontWeight: 700 }}>
+                                                  {primaryCourse?.segment || 'Academics'}
+                                                </span>
+                                              </div>
+                                            )}
                                           </td>
-
-                                          {/* Fee Amount Paid */}
                                           <td style={{ padding: '12px' }}>
                                             <div style={{ fontWeight: 900, color: '#22C55E', fontSize: '0.95rem' }}>
-                                              {feeAmount.toLocaleString()} BDT
+                                              {totalFeeAmount.toLocaleString()} BDT
                                             </div>
                                           </td>
-
-                                          {/* Payment Status */}
                                           <td style={{ padding: '12px' }}>
                                             <span style={{ padding: '4px 10px', borderRadius: 'var(--radius-full)', fontSize: '0.73rem', fontWeight: 800, background: 'rgba(34,197,94,0.15)', color: '#22C55E', border: '1px solid rgba(34,197,94,0.3)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                                               <CheckCircle2 size={12} /> Paid &amp; Verified
@@ -8974,60 +9287,210 @@ const Dashboard = () => {
                         </div>
                       )}
 
-                      {/* TAB VIEW 2: TEACHER PAYOUTS */}
-                      {adminPaymentSubTab === 'teachers' && (
-                        <div>
-                          <div className="glass-panel" style={{ padding: '20px 24px', borderRadius: 'var(--radius-xl)', marginBottom: '18px' }}>
-                            <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)', lineHeight: 1.5, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                              <AlertTriangle size={16} style={{ color: 'var(--cta-color)', flexShrink: 0 }} />
-                              <span><strong style={{ color: 'var(--text-main)' }}>Teacher Payout Advisory Notice:</strong> Teacher compensation structures and payout rules will be configured as per admin directive. Below is the active teacher payout log:</span>
-                            </div>
-                          </div>
+                      {/* TAB VIEW 2: TEACHER PAYOUTS (TILES & FILTERS GRID) */}
+                      {adminPaymentSubTab === 'teachers' && (() => {
+                        const filteredTeachersForPayout = (users || []).filter(u => {
+                          if (u.role !== 'teacher') return false;
 
-                          <div className="glass-panel" style={{ padding: '24px', borderRadius: 'var(--radius-xl)', overflowX: 'auto' }}>
-                            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.88rem' }}>
-                              <thead>
-                                <tr style={{ borderBottom: '1px solid var(--border-color)', color: 'var(--text-muted)', fontSize: '0.72rem', textTransform: 'uppercase' }}>
-                                  <th style={{ padding: '10px 12px' }}>Instructor</th>
-                                  <th style={{ padding: '10px 12px' }}>Batch Cohort</th>
-                                  <th style={{ padding: '10px 12px' }}>Payout Amount</th>
-                                  <th style={{ padding: '10px 12px' }}>Status</th>
-                                  <th style={{ padding: '10px 12px' }}>Action</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {payouts.length === 0 ? (
-                                  <tr>
-                                    <td colSpan={5} style={{ padding: '28px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                                      No payout logs recorded yet.
-                                    </td>
-                                  </tr>
-                                ) : (
-                                  payouts.map(p => (
-                                    <tr key={p._id} style={{ borderBottom: '1px solid rgba(255,255,255,0.03)' }}>
-                                      <td style={{ padding: '12px', fontWeight: 600 }}>{p.teacher?.name}</td>
-                                      <td style={{ padding: '12px', color: 'var(--text-muted)' }}>{p.batch?.name}</td>
-                                      <td style={{ padding: '12px', fontWeight: 800, color: 'var(--secondary-color)' }}>{p.amount} BDT</td>
-                                      <td style={{ padding: '12px' }}>
-                                        <span style={{ padding: '4px 10px', borderRadius: 'var(--radius-full)', fontSize: '0.73rem', fontWeight: 800, background: p.status === 'Paid' ? 'rgba(34,197,94,0.15)' : 'rgba(245,158,11,0.15)', color: p.status === 'Paid' ? 'var(--secondary-color)' : 'var(--cta-color)' }}>
-                                          {p.status}
-                                        </span>
-                                      </td>
-                                      <td style={{ padding: '12px' }}>
-                                        {p.status !== 'Paid' && (
-                                          <button onClick={() => handleMarkPayoutPaid(p._id)} className="btn btn-primary" style={{ padding: '4px 12px', fontSize: '0.76rem' }}>
-                                            Mark Paid
-                                          </button>
-                                        )}
-                                      </td>
-                                    </tr>
-                                  ))
-                                )}
-                              </tbody>
-                            </table>
+                          if (payoutSearchQuery.trim()) {
+                            const q = payoutSearchQuery.toLowerCase();
+                            const nameMatch = u.name && u.name.toLowerCase().includes(q);
+                            const phoneMatch = u.phoneNumber && u.phoneNumber.toLowerCase().includes(q);
+                            if (!nameMatch && !phoneMatch) return false;
+                          }
+
+                          const teacherBatches = (batches || []).filter(b => {
+                            if (!b) return false;
+                            const tList = b.teachers || (b.teacher ? [b.teacher] : []);
+                            return tList.some(t => String(typeof t === 'object' && t ? t._id : t) === String(u._id));
+                          });
+
+                          if (payoutAssignmentFilter === 'assigned' && teacherBatches.length === 0) return false;
+                          if (payoutAssignmentFilter === 'unassigned' && teacherBatches.length > 0) return false;
+
+                          if (payoutCourseFilter !== 'all') {
+                            const hasCourse = teacherBatches.some(b => {
+                              const bCourseId = String(typeof b.course === 'object' && b.course ? b.course._id : b.course);
+                              return bCourseId === String(payoutCourseFilter);
+                            });
+                            if (!hasCourse) return false;
+                          }
+
+                          if (payoutBatchFilter !== 'all') {
+                            const hasBatch = teacherBatches.some(b => String(b._id) === String(payoutBatchFilter));
+                            if (!hasBatch) return false;
+                          }
+
+                          return true;
+                        });
+
+                        return (
+                          <div>
+                            {/* Search & Filter Controls Bar */}
+                            <div className="glass-panel" style={{ padding: '18px 20px', borderRadius: 'var(--radius-xl)', marginBottom: '20px', display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center', justifyContent: 'space-between' }}>
+                              <div style={{ position: 'relative', flex: 1, minWidth: '240px' }}>
+                                <Search size={16} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                                <input 
+                                  type="text" 
+                                  placeholder="Search teacher by name or phone..." 
+                                  value={payoutSearchQuery}
+                                  onChange={e => setPayoutSearchQuery(e.target.value)}
+                                  style={{ width: '100%', padding: '9px 12px 9px 36px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)', fontSize: '0.84rem' }}
+                                />
+                              </div>
+
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
+                                <select 
+                                  value={payoutAssignmentFilter}
+                                  onChange={e => setPayoutAssignmentFilter(e.target.value)}
+                                  style={{ padding: '9px 12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.9)', color: 'var(--text-main)', fontSize: '0.84rem' }}
+                                >
+                                  <option value="all">All Teachers ({users.filter(u => u.role === 'teacher').length})</option>
+                                  <option value="assigned">Assigned to Batches</option>
+                                  <option value="unassigned">Unassigned Teachers</option>
+                                </select>
+
+                                <select 
+                                  value={payoutCourseFilter}
+                                  onChange={e => setPayoutCourseFilter(e.target.value)}
+                                  style={{ padding: '9px 12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.9)', color: 'var(--text-main)', fontSize: '0.84rem' }}
+                                >
+                                  <option value="all">All Courses</option>
+                                  {(coursesList || []).map(c => (
+                                    <option key={c._id} value={c._id}>{c.title}</option>
+                                  ))}
+                                </select>
+
+                                <select 
+                                  value={payoutBatchFilter}
+                                  onChange={e => setPayoutBatchFilter(e.target.value)}
+                                  style={{ padding: '9px 12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.9)', color: 'var(--text-main)', fontSize: '0.84rem' }}
+                                >
+                                  <option value="all">All Batches</option>
+                                  {(batches || []).map(b => (
+                                    <option key={b._id} value={b._id}>{b.name}</option>
+                                  ))}
+                                </select>
+                              </div>
+                            </div>
+
+                            {/* Teachers Cards Grid */}
+                            {filteredTeachersForPayout.length === 0 ? (
+                              <div className="glass-panel" style={{ padding: '40px 20px', textAlign: 'center', color: 'var(--text-muted)', borderRadius: 'var(--radius-xl)' }}>
+                                <Users size={36} style={{ opacity: 0.3, marginBottom: '10px' }} />
+                                <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-main)', marginBottom: '4px' }}>No Instructors Found</div>
+                                <p style={{ fontSize: '0.82rem', margin: 0 }}>No teacher profiles matched your search or selected filter options.</p>
+                              </div>
+                            ) : (
+                              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '18px' }}>
+                                {filteredTeachersForPayout.map(t => {
+                                  const tBatches = (batches || []).filter(b => {
+                                    if (!b) return false;
+                                    const tList = b.teachers || (b.teacher ? [b.teacher] : []);
+                                    return tList.some(teacherObj => String(typeof teacherObj === 'object' && teacherObj ? teacherObj._id : teacherObj) === String(t._id));
+                                  });
+
+                                  const tPayouts = (payouts || []).filter(p => String(p.teacher?._id || p.teacher) === String(t._id));
+                                  const tTotalPaid = tPayouts.reduce((sum, p) => sum + (p.amount || 0), 0);
+
+                                  return (
+                                    <div 
+                                      key={t._id} 
+                                      className="glass-panel" 
+                                      style={{ 
+                                        padding: '20px', 
+                                        borderRadius: 'var(--radius-xl)', 
+                                        border: '1px solid var(--border-color)',
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        justifyContent: 'space-between',
+                                        gap: '16px',
+                                        background: 'rgba(13, 20, 38, 0.75)'
+                                      }}
+                                    >
+                                      <div>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '12px' }}>
+                                          {renderUserAvatar(t, 44)}
+                                          <div style={{ flex: 1, minWidth: 0 }}>
+                                            <div style={{ fontWeight: 800, fontSize: '1rem', color: 'var(--text-main)', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>
+                                              {t.name}
+                                            </div>
+                                            <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                              <Phone size={12} /> {t.phoneNumber || t.email || 'No Contact'}
+                                            </div>
+                                          </div>
+                                        </div>
+
+                                        <div style={{ background: 'rgba(255,255,255,0.02)', padding: '10px 12px', borderRadius: 'var(--radius-md)', border: '1px solid rgba(255,255,255,0.05)', marginBottom: '12px' }}>
+                                          <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 800, marginBottom: '4px' }}>
+                                            Compensation Structure:
+                                          </div>
+                                          <div style={{ fontSize: '0.88rem', fontWeight: 800, color: 'var(--secondary-color)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                            <DollarSign size={14} />
+                                            {t.paymentType === 'Monthly' 
+                                              ? `Monthly Payout: ৳ ${(t.paymentAmount || 0).toLocaleString()} / Month`
+                                              : t.paymentType === 'Per Class' 
+                                                ? `Per Class Payout: ৳ ${(t.paymentAmount || 0).toLocaleString()} / Class`
+                                                : 'Unconfigured (Default Admin Payout)'}
+                                          </div>
+                                        </div>
+
+                                        <div>
+                                          <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 800, marginBottom: '6px' }}>
+                                            Assigned Cohort Batches:
+                                          </div>
+                                          {tBatches.length > 0 ? (
+                                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                                              {tBatches.map(b => (
+                                                <span 
+                                                  key={b._id} 
+                                                  style={{ 
+                                                    fontSize: '0.74rem', 
+                                                    fontWeight: 800, 
+                                                    color: '#F59E0B', 
+                                                    background: 'rgba(245, 158, 11, 0.12)', 
+                                                    border: '1px solid rgba(245, 158, 11, 0.3)', 
+                                                    padding: '3px 9px', 
+                                                    borderRadius: 'var(--radius-full)' 
+                                                  }}
+                                                >
+                                                  {b.name}
+                                                </span>
+                                              ))}
+                                            </div>
+                                          ) : (
+                                            <span style={{ fontSize: '0.76rem', color: '#F87171', background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.25)', padding: '3px 10px', borderRadius: 'var(--radius-full)', fontWeight: 700, display: 'inline-block' }}>
+                                              No Batch Assigned
+                                            </span>
+                                          )}
+                                        </div>
+                                      </div>
+
+                                      <div style={{ borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+                                        <div>
+                                          <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 700 }}>Total Issued to Date</div>
+                                          <div style={{ fontSize: '0.95rem', fontWeight: 900, color: 'var(--text-main)' }}>
+                                            ৳ {tTotalPaid.toLocaleString()} BDT
+                                          </div>
+                                        </div>
+
+                                        <button 
+                                          type="button" 
+                                          onClick={() => handleOpenIssuePayoutModal(t)}
+                                          className="btn btn-primary"
+                                          style={{ padding: '8px 16px', fontSize: '0.82rem', fontWeight: 800, borderRadius: 'var(--radius-md)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                                        >
+                                          <DollarSign size={14} /> Issue Payment
+                                        </button>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
                           </div>
-                        </div>
-                      )}
+                        );
+                      })()}
                     </div>
                   );
                 })()}
@@ -9414,6 +9877,113 @@ const Dashboard = () => {
 
               {selectedUserForEdit.role === 'student' && (
                 <>
+                  <div style={{ gridColumn: 'span 2', marginBottom: '10px' }}>
+                    {/* Section 1: Currently Enrolled Courses */}
+                    <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '6px', color: 'var(--text-muted)' }}>
+                      Currently Enrolled Courses
+                    </label>
+                    {(() => {
+                      const activeCourseIds = (selectedUserForEdit.enrolledCourses || []).map(c => String(typeof c === 'object' && c ? c._id : c));
+                      const activeCourseObjs = (coursesList || []).filter(c => activeCourseIds.includes(String(c._id)));
+
+                      return activeCourseObjs.length > 0 ? (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '16px' }}>
+                          {activeCourseObjs.map(c => (
+                            <div 
+                              key={c._id} 
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '8px',
+                                padding: '6px 14px',
+                                borderRadius: 'var(--radius-full)',
+                                background: 'rgba(34, 197, 94, 0.15)',
+                                border: '1px solid var(--secondary-color)',
+                                color: 'var(--secondary-color)',
+                                fontSize: '0.84rem',
+                                fontWeight: 700
+                              }}
+                            >
+                              <CheckCircle2 size={14} />
+                              <span>{c.title}</span>
+                              <span style={{ fontSize: '0.74rem', opacity: 0.8 }}>(Active)</span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', fontStyle: 'italic', marginBottom: '16px' }}>
+                          Student is not enrolled in any paid courses yet.
+                        </p>
+                      );
+                    })()}
+
+                    {/* Section 2: Enroll in Additional Course(s) */}
+                    <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '6px', color: 'var(--text-main)' }}>
+                      Enroll in Additional Course(s)
+                    </label>
+                    {(() => {
+                      const activeCourseIds = (selectedUserForEdit.enrolledCourses || []).map(c => String(typeof c === 'object' && c ? c._id : c));
+                      const otherAvailableCourses = (coursesList || []).filter(c => c.price > 0 && !c.isTestModule && !activeCourseIds.includes(String(c._id)));
+
+                      return otherAvailableCourses.length > 0 ? (
+                        <div style={{
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                          gap: '10px',
+                          maxHeight: '180px',
+                          overflowY: 'auto',
+                          padding: '12px',
+                          background: 'rgba(255,255,255,0.02)',
+                          border: '1px solid var(--border-color)',
+                          borderRadius: 'var(--radius-md)'
+                        }}>
+                          {otherAvailableCourses.map(c => {
+                            const currentFormIds = userModalForm.enrolledCourses || [];
+                            const isChecked = currentFormIds.includes(String(c._id));
+                            return (
+                              <label 
+                                key={c._id} 
+                                style={{ 
+                                  display: 'flex', 
+                                  alignItems: 'center', 
+                                  gap: '10px', 
+                                  fontSize: '0.85rem', 
+                                  padding: '8px 12px', 
+                                  borderRadius: 'var(--radius-sm)', 
+                                  background: isChecked ? 'rgba(34, 197, 94, 0.12)' : 'rgba(255,255,255,0.03)', 
+                                  border: isChecked ? '1px solid var(--secondary-color)' : '1px solid rgba(255,255,255,0.08)',
+                                  cursor: 'pointer'
+                                }}
+                              >
+                                <input 
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={(e) => {
+                                    let updated = [...currentFormIds];
+                                    if (e.target.checked) {
+                                      if (!updated.includes(String(c._id))) updated.push(String(c._id));
+                                    } else {
+                                      updated = updated.filter(id => String(id) !== String(c._id));
+                                    }
+                                    setUserModalForm({ ...userModalForm, enrolledCourses: updated });
+                                  }}
+                                />
+                                <div style={{ flex: 1, minWidth: 0 }}>
+                                  <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--text-main)' }}>{c.title}</div>
+                                  <div style={{ fontSize: '0.75rem', color: 'var(--secondary-color)', fontWeight: 700 }}>৳ {c.price ? c.price.toLocaleString() : '0'}</div>
+                                </div>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div style={{ fontSize: '0.84rem', color: 'var(--secondary-color)', background: 'rgba(34, 197, 94, 0.1)', padding: '10px 14px', borderRadius: 'var(--radius-md)', border: '1px solid rgba(34,197,94,0.3)', fontWeight: 600 }}>
+                          ✓ Student is currently enrolled in all available courses.
+                        </div>
+                      );
+                    })()}
+                  </div>
+
                   <div>
                     <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '4px' }}>Attendance Score (%)</label>
                     <input 
@@ -10569,7 +11139,7 @@ const Dashboard = () => {
                     <span style={{ color: 'var(--text-muted)', fontSize: '0.78rem', display: 'block' }}>Account Password</span>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <strong style={{ color: 'var(--cta-color)' }}>
-                        {showPasswordInView ? (selectedUserForView?.rawPassword || selectedUserForView?.password || 'password123') : '••••••••••••'}
+                        {showPasswordInView ? (selectedUserForView?.rawPassword || 'N/A') : '••••••••••••'}
                       </strong>
                       <button 
                         type="button" 
@@ -10692,6 +11262,410 @@ const Dashboard = () => {
               </button>
             </div>
 
+          </div>
+        </div>
+      )}
+
+      {/* ==========================================
+          ISSUE TEACHER PAYMENT MODAL (ADMIN ONLY)
+         ========================================== */}
+      {selectedTeacherForPayout && (
+        <div style={{
+          position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh',
+          background: 'rgba(5, 7, 14, 0.88)', backdropFilter: 'blur(10px)',
+          zIndex: 2600, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px'
+        }}>
+          <div className="glass-panel" style={{
+            width: '100%', maxWidth: '580px', maxHeight: '90vh', overflowY: 'auto',
+            padding: '28px', borderRadius: 'var(--radius-xl)', position: 'relative',
+            border: '1.5px solid var(--secondary-color)', background: '#0D1426',
+            boxShadow: '0 25px 50px rgba(0,0,0,0.8), var(--shadow-glow-emerald)'
+          }}>
+            <button 
+              type="button"
+              onClick={() => { setSelectedTeacherForPayout(null); setPayoutModalMsg(''); }} 
+              style={{ position: 'absolute', top: '20px', right: '20px', background: 'rgba(255,255,255,0.05)', border: 'none', borderRadius: '50%', width: '32px', height: '32px', color: 'var(--text-muted)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+            >
+              <X size={16} />
+            </button>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '18px' }}>
+              {renderUserAvatar(selectedTeacherForPayout, 48)}
+              <div>
+                <h3 style={{ fontSize: '1.25rem', fontWeight: 900, color: '#FFF', margin: 0 }}>
+                  Issue Teacher Payment
+                </h3>
+                <div style={{ fontSize: '0.84rem', color: 'var(--secondary-color)', fontWeight: 700, marginTop: '2px' }}>
+                  {selectedTeacherForPayout.name} • ({selectedTeacherForPayout.phoneNumber || selectedTeacherForPayout.email || 'Instructor'})
+                </div>
+              </div>
+            </div>
+
+            {payoutModalMsg && (
+              <div style={{ padding: '12px 14px', borderRadius: 'var(--radius-md)', background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.3)', color: '#F87171', marginBottom: '18px', fontSize: '0.86rem', fontWeight: 600 }}>
+                {payoutModalMsg}
+              </div>
+            )}
+
+            <form onSubmit={handleReviewPayoutForm}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+
+                {/* 1. Payment Mode Toggle */}
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '6px', color: 'var(--text-main)' }}>
+                    Payment Issuance Mode *
+                  </label>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                    <button
+                      type="button"
+                      onClick={() => setPayoutForm({ ...payoutForm, payoutType: 'Per Class' })}
+                      style={{
+                        padding: '10px',
+                        borderRadius: 'var(--radius-md)',
+                        fontSize: '0.84rem',
+                        fontWeight: 800,
+                        border: payoutForm.payoutType === 'Per Class' ? '1.5px solid var(--secondary-color)' : '1px solid var(--border-color)',
+                        background: payoutForm.payoutType === 'Per Class' ? 'rgba(34, 197, 94, 0.15)' : 'rgba(255,255,255,0.03)',
+                        color: payoutForm.payoutType === 'Per Class' ? 'var(--secondary-color)' : 'var(--text-muted)',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      📚 Per Class Payout
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPayoutForm({ ...payoutForm, payoutType: 'Monthly', monthYear: payoutForm.monthYear || '' })}
+                      style={{
+                        padding: '10px',
+                        borderRadius: 'var(--radius-md)',
+                        fontSize: '0.84rem',
+                        fontWeight: 800,
+                        border: payoutForm.payoutType === 'Monthly' ? '1.5px solid var(--secondary-color)' : '1px solid var(--border-color)',
+                        background: payoutForm.payoutType === 'Monthly' ? 'rgba(34, 197, 94, 0.15)' : 'rgba(255,255,255,0.03)',
+                        color: payoutForm.payoutType === 'Monthly' ? 'var(--secondary-color)' : 'var(--text-muted)',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      🗓️ Monthly Payout
+                    </button>
+                  </div>
+                </div>
+
+                {/* 2. Select Batch Cohort */}
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '4px', color: 'var(--text-main)' }}>
+                    Target Batch Cohort
+                  </label>
+                  <select 
+                    value={payoutForm.batchId}
+                    onChange={e => setPayoutForm({ ...payoutForm, batchId: e.target.value })}
+                    style={{ width: '100%', padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.9)', color: 'var(--text-main)' }}
+                  >
+                    <option value="">-- General Payout / No Specific Batch --</option>
+                    {(batches || []).map(b => (
+                      <option key={b._id} value={b._id}>{b.name}</option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* 3. Conditional Mode Inputs */}
+                {payoutForm.payoutType === 'Per Class' ? (() => {
+                  const teacherLectures = (() => {
+                    if (!selectedTeacherForPayout) return [];
+                    const tId = String(selectedTeacherForPayout._id);
+
+                    // Only filter recorded class sessions (ignore PDF worksheets/slides)
+                    const fromMaterials = (materials || []).filter(m => {
+                      if (!m) return false;
+                      const uId = String(typeof m.uploadedBy === 'object' && m.uploadedBy ? m.uploadedBy._id : m.uploadedBy);
+                      const isTeacher = uId === tId;
+                      const cat = (m.category || '').toLowerCase();
+                      const isRecordedClass = cat.includes('recorded') || cat.includes('video');
+
+                      if (payoutForm.batchId) {
+                        const bId = String(typeof m.batch === 'object' && m.batch ? m.batch._id : m.batch);
+                        return isTeacher && isRecordedClass && bId === String(payoutForm.batchId);
+                      }
+                      return isTeacher && isRecordedClass;
+                    }).map(m => ({
+                      id: String(m._id),
+                      lectureNumber: m.lectureNumber || 1,
+                      topic: m.topic || m.title || 'Recorded Class Session',
+                      date: m.createdAt ? new Date(m.createdAt).toISOString().substring(0, 10) : new Date().toISOString().substring(0, 10),
+                      batchId: m.batch ? (typeof m.batch === 'object' ? m.batch._id : m.batch) : payoutForm.batchId,
+                      batchName: m.batch?.name || '',
+                      source: 'Recorded Video'
+                    }));
+
+                    const fromSessions = (sessionLogs || []).filter(s => {
+                      if (!s) return false;
+                      const sTeacherId = String(typeof s.teacher === 'object' && s.teacher ? s.teacher._id : s.teacher || s.instructor);
+                      const isTeacher = sTeacherId === tId;
+                      if (payoutForm.batchId) {
+                        const bId = String(typeof s.batch === 'object' && s.batch ? s.batch._id : s.batch);
+                        return isTeacher && bId === String(payoutForm.batchId);
+                      }
+                      return isTeacher;
+                    }).map(s => ({
+                      id: String(s._id),
+                      lectureNumber: s.lectureNumber || s.sessionIndex || 1,
+                      topic: s.topic || s.title || 'Live Class Session',
+                      date: s.sessionDate || s.startTime || s.createdAt ? new Date(s.sessionDate || s.startTime || s.createdAt).toISOString().substring(0, 10) : new Date().toISOString().substring(0, 10),
+                      batchId: s.batch ? (typeof s.batch === 'object' ? s.batch._id : s.batch) : payoutForm.batchId,
+                      batchName: s.batch?.name || '',
+                      source: 'Live Session'
+                    }));
+
+                    const combined = [...fromMaterials, ...fromSessions];
+                    const uniqueList = [];
+                    const seenKeys = new Set();
+                    for (const item of combined) {
+                      const key = `${item.lectureNumber}-${(item.topic || '').toLowerCase()}`;
+                      if (!seenKeys.has(key)) {
+                        seenKeys.add(key);
+                        uniqueList.push(item);
+                      }
+                    }
+                    return uniqueList;
+                  })();
+
+                  return (
+                    <div style={{ background: 'rgba(255,255,255,0.02)', padding: '14px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                      <div style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--secondary-color)', textTransform: 'uppercase' }}>
+                        Conducted Lecture Details:
+                      </div>
+
+                      {/* Conducted Lecture Dropdown Selector */}
+                      <div>
+                        <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, marginBottom: '4px', color: 'var(--secondary-color)' }}>
+                          Select Conducted Recorded Session from Log *
+                        </label>
+                        <select
+                          value={payoutForm.selectedLectureId || ''}
+                          onChange={(e) => {
+                            const selectedId = e.target.value;
+                            if (selectedId === 'custom' || !selectedId) {
+                              setPayoutForm({
+                                ...payoutForm,
+                                selectedLectureId: selectedId,
+                                lectureNumber: 1,
+                                lectureTopic: '',
+                                lectureDate: new Date().toISOString().substring(0, 10)
+                              });
+                            } else {
+                              const selectedLec = teacherLectures.find(l => l.id === selectedId);
+                              if (selectedLec) {
+                                setPayoutForm({
+                                  ...payoutForm,
+                                  selectedLectureId: selectedId,
+                                  batchId: selectedLec.batchId || payoutForm.batchId,
+                                  lectureNumber: selectedLec.lectureNumber,
+                                  lectureTopic: selectedLec.topic,
+                                  lectureDate: selectedLec.date
+                                });
+                              }
+                            }
+                          }}
+                          style={{ width: '100%', padding: '10px', borderRadius: 'var(--radius-md)', border: '1.5px solid var(--secondary-color)', background: 'rgba(7,10,19,0.95)', color: '#FFFFFF', fontSize: '0.85rem', fontWeight: 700 }}
+                        >
+                          <option value="">-- Choose Recorded Session ({teacherLectures.length} Logged) --</option>
+                          {teacherLectures.map(l => (
+                            <option key={l.id} value={l.id}>
+                              Lecture #{l.lectureNumber}: {l.topic} {l.batchName ? `[${l.batchName}]` : ''} ({l.date})
+                            </option>
+                          ))}
+                          <option value="custom">✏️ Enter Custom / Unlisted Lecture Details Manually...</option>
+                        </select>
+                      </div>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '10px' }}>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, marginBottom: '4px', color: 'var(--text-muted)' }}>Lecture No. *</label>
+                          <input 
+                            type="number" 
+                            min="1" 
+                            value={payoutForm.lectureNumber}
+                            onChange={e => setPayoutForm({ ...payoutForm, lectureNumber: e.target.value })}
+                            style={{ width: '100%', padding: '8px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)' }}
+                          />
+                        </div>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, marginBottom: '4px', color: 'var(--text-muted)' }}>Class Topic / Title</label>
+                          <input 
+                            type="text" 
+                            placeholder="e.g. Grammar Session 03 / Reading Practice"
+                            value={payoutForm.lectureTopic}
+                            onChange={e => setPayoutForm({ ...payoutForm, lectureTopic: e.target.value })}
+                            style={{ width: '100%', padding: '8px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)' }}
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, marginBottom: '4px', color: 'var(--text-muted)' }}>Conducted Date</label>
+                        <input 
+                          type="date" 
+                          value={payoutForm.lectureDate}
+                          onChange={e => setPayoutForm({ ...payoutForm, lectureDate: e.target.value })}
+                          style={{ width: '100%', padding: '8px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.9)', color: 'var(--text-main)' }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })() : (
+                  <div style={{ background: 'rgba(255,255,255,0.02)', padding: '16px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 800, color: 'var(--secondary-color)', textTransform: 'uppercase' }}>
+                      Select Compensation Month &amp; Year *
+                    </label>
+                    <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '10px' }}>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, marginBottom: '4px', color: 'var(--text-muted)' }}>Month *</label>
+                        <select
+                          value={payoutForm.month || ''}
+                          onChange={(e) => {
+                            const m = e.target.value;
+                            const y = payoutForm.year || new Date().getFullYear().toString();
+                            const combined = m && y ? `${m} ${y}` : '';
+                            setPayoutForm({ ...payoutForm, month: m, year: y, monthYear: combined });
+                          }}
+                          style={{ width: '100%', padding: '10px', borderRadius: 'var(--radius-md)', border: '1.5px solid var(--secondary-color)', background: 'rgba(7,10,19,0.95)', color: '#FFFFFF', fontSize: '0.86rem', fontWeight: 700 }}
+                        >
+                          <option value="">-- Select Month --</option>
+                          {['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'].map(m => (
+                            <option key={m} value={m}>{m}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, marginBottom: '4px', color: 'var(--text-muted)' }}>Year *</label>
+                        <select
+                          value={payoutForm.year || ''}
+                          onChange={(e) => {
+                            const y = e.target.value;
+                            const m = payoutForm.month || '';
+                            const combined = m && y ? `${m} ${y}` : '';
+                            setPayoutForm({ ...payoutForm, year: y, monthYear: combined });
+                          }}
+                          style={{ width: '100%', padding: '10px', borderRadius: 'var(--radius-md)', border: '1.5px solid var(--secondary-color)', background: 'rgba(7,10,19,0.95)', color: '#FFFFFF', fontSize: '0.86rem', fontWeight: 700 }}
+                        >
+                          <option value="">-- Year --</option>
+                          {[2024, 2025, 2026, 2027, 2028].map(y => (
+                            <option key={y} value={y.toString()}>{y}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    {payoutForm.month && payoutForm.year && (
+                      <div style={{ fontSize: '0.78rem', color: 'var(--secondary-color)', fontWeight: 800, marginTop: '2px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <CheckCircle2 size={13} /> Selected Period: {payoutForm.month} {payoutForm.year}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* 4. Payment Amount (BDT) */}
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '4px', color: 'var(--text-main)' }}>
+                    Payout Amount (BDT) *
+                  </label>
+                  <input 
+                    type="number" 
+                    min="1" 
+                    required
+                    value={payoutForm.amount}
+                    onChange={e => setPayoutForm({ ...payoutForm, amount: e.target.value })}
+                    style={{ width: '100%', padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', color: 'var(--secondary-color)', fontWeight: 900, fontSize: '1.1rem' }}
+                  />
+                </div>
+
+                {/* 5. Admin Notes */}
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '4px', color: 'var(--text-main)' }}>
+                    Admin Remarks / Reference Note
+                  </label>
+                  <input 
+                    type="text" 
+                    value={payoutForm.adminNotes}
+                    onChange={e => setPayoutForm({ ...payoutForm, adminNotes: e.target.value })}
+                    style={{ width: '100%', padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)' }}
+                  />
+                </div>
+
+                {/* Modal Footer Controls */}
+                <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', marginTop: '10px' }}>
+                  <button 
+                    type="button"
+                    onClick={() => setSelectedTeacherForPayout(null)}
+                    className="btn btn-secondary"
+                    style={{ padding: '10px 18px' }}
+                  >
+                    Cancel
+                  </button>
+                  <button 
+                    type="submit"
+                    className="btn btn-primary"
+                    style={{ padding: '10px 22px', fontWeight: 800 }}
+                  >
+                    Review &amp; Issue Payment →
+                  </button>
+                </div>
+
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ==========================================
+          PAYMENT ISSUANCE CONFIRMATION MODAL
+         ========================================== */}
+      {showPayoutConfirmModal && selectedTeacherForPayout && (
+        <div style={{
+          position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh',
+          background: 'rgba(5, 7, 14, 0.94)', backdropFilter: 'blur(16px)',
+          zIndex: 2700, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px'
+        }}>
+          <div className="glass-panel" style={{
+            width: '100%', maxWidth: '480px', padding: '28px', borderRadius: 'var(--radius-xl)',
+            border: '2px solid var(--cta-color)', background: '#0D1426', textAlign: 'center'
+          }}>
+            <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: 'rgba(245, 158, 11, 0.15)', border: '2px solid var(--cta-color)', color: 'var(--cta-color)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px auto' }}>
+              <AlertTriangle size={28} />
+            </div>
+
+            <h3 style={{ fontSize: '1.25rem', fontWeight: 900, color: '#FFF', marginBottom: '8px' }}>
+              Confirm Teacher Payment Issuance?
+            </h3>
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem', lineHeight: 1.5, marginBottom: '20px' }}>
+              Are you sure you want to issue a payment of <strong style={{ color: 'var(--secondary-color)', fontSize: '1rem' }}>৳ {Number(payoutForm.amount).toLocaleString()} BDT</strong> to <strong style={{ color: '#FFF' }}>{selectedTeacherForPayout.name}</strong> for {payoutForm.payoutType === 'Monthly' ? `Monthly Payout (${payoutForm.monthYear})` : `Class Lecture #${payoutForm.lectureNumber}`}?
+            </p>
+
+            <div style={{ background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: 'var(--radius-md)', padding: '12px', color: '#F87171', fontSize: '0.78rem', fontWeight: 700, marginBottom: '24px', textAlign: 'left' }}>
+              ⚠️ Permanent Record Notice: Once issued, this teacher payout transaction will be recorded permanently in the financial database and cannot be modified or reversed afterwards.
+            </div>
+
+            <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
+              <button 
+                type="button"
+                disabled={isSubmittingPayout}
+                onClick={() => setShowPayoutConfirmModal(false)}
+                className="btn btn-secondary"
+                style={{ flex: 1, padding: '11px', fontWeight: 800 }}
+              >
+                No, Decline
+              </button>
+              <button 
+                type="button"
+                disabled={isSubmittingPayout}
+                onClick={handleConfirmIssuePayout}
+                className="btn btn-primary"
+                style={{ flex: 1, padding: '11px', fontWeight: 900, background: '#22C55E', borderColor: '#22C55E', color: '#070A13' }}
+              >
+                {isSubmittingPayout ? 'Issuing Payment...' : 'Yes, Issue Payment'}
+              </button>
+            </div>
           </div>
         </div>
       )}

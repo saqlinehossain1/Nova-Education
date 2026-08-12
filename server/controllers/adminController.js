@@ -33,7 +33,7 @@ const getStats = async (req, res) => {
 // @access  Private/Admin
 const getAllUsers = async (req, res) => {
   try {
-    const users = await User.find({}).select('-password').sort({ createdAt: -1 });
+    const users = await User.find({}).select('-password').populate('enrolledCourses', 'title price segment').sort({ createdAt: -1 });
     res.json(users);
   } catch (error) {
     console.error(error);
@@ -214,8 +214,45 @@ const updateUserByAdmin = async (req, res) => {
       user.adminPermissions = adminPermissions;
     }
 
+    // Update enrolledCourses for student if provided
+    if (req.body.enrolledCourses !== undefined && Array.isArray(req.body.enrolledCourses)) {
+      const newCourseIds = req.body.enrolledCourses.map(cId => String(typeof cId === 'object' && cId ? cId._id : cId)).filter(Boolean);
+      const oldCourseIds = (user.enrolledCourses || []).map(cId => String(typeof cId === 'object' && cId ? cId._id : cId));
+
+      const addedCourseIds = newCourseIds.filter(id => !oldCourseIds.includes(id));
+      user.enrolledCourses = newCourseIds;
+
+      if (addedCourseIds.length > 0) {
+        try {
+          await Enrollment.collection.dropIndex('rollNumber_1');
+        } catch (e) {}
+
+        for (let i = 0; i < addedCourseIds.length; i++) {
+          const cId = addedCourseIds[i];
+          const existingEnrollment = await Enrollment.findOne({ student: user._id, course: cId });
+          if (!existingEnrollment) {
+            await Enrollment.create({
+              student: user._id,
+              name: user.name,
+              email: user.email,
+              phoneNumber: user.phoneNumber || user.guardianPhone || 'N/A',
+              rollNumber: user.rollNumber || ('STD-' + Math.floor(10000 + Math.random() * 90000)),
+              course: cId,
+              paymentDetails: {
+                paymentMethod: 'Admin Enrolled (Profile Update)',
+                transactionId: 'ADMIN-UPD-' + Date.now() + '-' + i,
+                amount: 0,
+                status: 'Completed'
+              }
+            });
+          }
+        }
+      }
+    }
+
     await user.save();
-    res.json({ message: 'User updated successfully', user });
+    const updatedUser = await User.findById(user._id).populate('enrolledCourses', 'title price segment');
+    res.json({ message: 'User updated successfully', user: updatedUser });
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: error.message });
@@ -302,6 +339,7 @@ const createTeacherByAdmin = async (req, res) => {
       name,
       email,
       password: hashedPassword,
+      rawPassword: password || 'teacher123',
       role: 'teacher',
       phoneNumber: phoneNumber || '',
       rollNumber: rollNumber || 'TEACHER-' + Math.floor(1000 + Math.random() * 9000),
@@ -325,7 +363,7 @@ const createStudentByAdmin = async (req, res) => {
   try {
     const {
       name, email, password, phoneNumber, college, district,
-      preferredUniversity, rollNumber, courseId, paymentAmount,
+      preferredUniversity, rollNumber, courseId, courseIds, paymentAmount,
       guardianPhone, whatsappNumber, academicCategory
     } = req.body;
 
@@ -344,10 +382,19 @@ const createStudentByAdmin = async (req, res) => {
 
     const generatedRoll = rollNumber || 'STD-' + Math.floor(10000 + Math.random() * 90000);
 
+    // Support multiple courseIds array or single courseId fallback
+    let finalCourseIds = [];
+    if (Array.isArray(courseIds) && courseIds.length > 0) {
+      finalCourseIds = courseIds.map(c => String(typeof c === 'object' && c ? c._id : c)).filter(Boolean);
+    } else if (courseId) {
+      finalCourseIds = [String(courseId)];
+    }
+
     const student = await User.create({
       name,
       email,
       password: hashedPassword,
+      rawPassword: password || 'password123',
       role: 'student',
       phoneNumber: phoneNumber || '',
       college: college || '',
@@ -358,25 +405,42 @@ const createStudentByAdmin = async (req, res) => {
       guardianPhone: guardianPhone || '',
       whatsappNumber: whatsappNumber || '',
       isApproved: true,
-      enrolledCourses: courseId ? [courseId] : []
+      enrolledCourses: finalCourseIds
     });
 
-    // If courseId is provided, create an enrollment record
-    if (courseId) {
-      await Enrollment.create({
-        student: student._id,
-        course: courseId,
-        rollNumber: generatedRoll,
-        paymentDetails: {
-          method: 'Admin Enrolled',
-          transactionId: 'ADMIN-' + Date.now(),
-          amount: paymentAmount ? Number(paymentAmount) : 0,
-          status: 'Completed'
-        }
-      });
+    // Create an enrollment record for each selected course
+    if (finalCourseIds.length > 0) {
+      try {
+        await Enrollment.collection.dropIndex('rollNumber_1');
+      } catch (e) {
+        // Ignore if index is already dropped
+      }
+
+      const perCoursePayment = paymentAmount && Number(paymentAmount) > 0 
+        ? Math.round((Number(paymentAmount) / finalCourseIds.length) * 100) / 100 
+        : 0;
+
+      for (let i = 0; i < finalCourseIds.length; i++) {
+        const cId = finalCourseIds[i];
+        await Enrollment.create({
+          student: student._id,
+          name: student.name,
+          email: student.email,
+          phoneNumber: student.phoneNumber || student.guardianPhone || 'N/A',
+          rollNumber: generatedRoll,
+          course: cId,
+          paymentDetails: {
+            paymentMethod: 'Admin Enrolled',
+            transactionId: 'ADMIN-' + Date.now() + '-' + i,
+            amount: perCoursePayment,
+            status: 'Completed'
+          }
+        });
+      }
     }
 
-    res.status(201).json({ message: 'Student account created successfully', student });
+    const populatedStudent = await User.findById(student._id).populate('enrolledCourses');
+    res.status(201).json({ message: 'Student account created successfully', student: populatedStudent });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -414,6 +478,7 @@ const createAdminBySuperadmin = async (req, res) => {
       name,
       email,
       password: hashedPassword,
+      rawPassword: password || 'admin123',
       role: 'admin',
       phoneNumber: phoneNumber || '',
       rollNumber: generatedRoll,

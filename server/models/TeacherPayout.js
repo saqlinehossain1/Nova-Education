@@ -8,13 +8,28 @@ const teacherPayoutSchema = new mongoose.Schema({
   },
   batch: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'Batch',
-    required: true
+    ref: 'Batch'
   },
-  totalClasses: {
-    type: Number,
-    required: true,
-    default: 12
+  course: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Course'
+  },
+  payoutType: {
+    type: String,
+    enum: ['Per Class', 'Monthly'],
+    default: 'Per Class'
+  },
+  lectureNumber: {
+    type: Number
+  },
+  lectureTopic: {
+    type: String
+  },
+  lectureDate: {
+    type: Date
+  },
+  monthYear: {
+    type: String
   },
   amount: {
     type: Number,
@@ -22,15 +37,19 @@ const teacherPayoutSchema = new mongoose.Schema({
   },
   status: {
     type: String,
-    enum: ['Pending Verification', 'Approved', 'Paid'],
-    default: 'Pending Verification'
+    enum: ['Issued', 'Paid'],
+    default: 'Paid'
+  },
+  transactionId: {
+    type: String
   },
   paidAt: {
-    type: Date
+    type: Date,
+    default: Date.now
   },
   adminNotes: {
     type: String,
-    default: 'Class sessions verified by Nova Administration.'
+    default: 'Teacher payout issued by Nova Administration.'
   }
 }, {
   timestamps: true

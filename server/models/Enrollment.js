@@ -8,7 +8,7 @@ const enrollmentSchema = new mongoose.Schema({
   college: { type: String },
   district: { type: String },
   preferredUniversity: { type: String },
-  rollNumber: { type: String, required: true, unique: true },
+  rollNumber: { type: String, required: true },
   course: { type: mongoose.Schema.Types.ObjectId, ref: 'Course', required: true },
   paymentDetails: {
     transactionId: { type: String, required: true },

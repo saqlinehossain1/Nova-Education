@@ -20,6 +20,13 @@ const courseSchema = new mongoose.Schema({
     default: 'Academics'
   },
 
+  // Teacher Attendance Qualification Threshold (Minutes)
+  teacherAttendanceThresholdMinutes: {
+    type: Number,
+    default: 90,
+    min: 1
+  },
+
   // Editable Details Sections
   overview: { type: String, default: '' },
   whoShouldJoin: [{ type: String }],

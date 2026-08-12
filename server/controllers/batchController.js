@@ -517,10 +517,14 @@ const endBatchClass = async (req, res) => {
     const durationMs = endTime.getTime() - new Date(startTime).getTime();
     const durationMinutes = Math.max(1, Math.round(durationMs / 60000));
 
-    // Automated Teacher Attendance Rule:
-    // If duration < 90 minutes (1 hr 30 mins) -> Teacher is marked 'Absent'
-    // If duration >= 90 minutes (1 hr 30 mins) -> Teacher is marked 'Present'
-    const autoTeacherStatus = durationMinutes >= 90 ? 'Present' : 'Absent';
+    // Automated Teacher Attendance Rule based on Course Threshold:
+    // If duration < course.teacherAttendanceThresholdMinutes -> Teacher is marked 'Absent'
+    // If duration >= course.teacherAttendanceThresholdMinutes -> Teacher is marked 'Present'
+    const Course = require('../models/Course');
+    const courseObj = batch.course ? await Course.findById(batch.course._id || batch.course) : null;
+    const thresholdMinutes = courseObj?.teacherAttendanceThresholdMinutes ? Number(courseObj.teacherAttendanceThresholdMinutes) : 90;
+
+    const autoTeacherStatus = durationMinutes >= thresholdMinutes ? 'Present' : 'Absent';
     const finalTeacherStatus = teacherStatus || autoTeacherStatus;
 
     if (sessionLog) {

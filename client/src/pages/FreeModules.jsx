@@ -36,19 +36,19 @@ const FreeModules = () => {
     name: '',
     email: '',
     phone: '',
-    targetGoal: 'IELTS Target Band 7.0+'
+    targetGoal: ''
   });
   const [cooldownStatus, setCooldownStatus] = useState(null);
   const [checkingCooldown, setCheckingCooldown] = useState(false);
 
   useEffect(() => {
     if (user) {
-      setCandidateInfo({
-        name: user.name || '',
-        email: user.email || '',
-        phone: user.phoneNumber || '',
-        targetGoal: 'IELTS Target Band 7.0+'
-      });
+      setCandidateInfo(prev => ({
+        ...prev,
+        name: user.name || prev.name || '',
+        email: user.email || prev.email || '',
+        phone: user.phoneNumber || prev.phone || ''
+      }));
     }
   }, [user]);
 
@@ -87,9 +87,16 @@ const FreeModules = () => {
 
   const handleTakeTestClick = (testModule) => {
     setSelectedTest(testModule);
+    setCandidateInfo(prev => ({
+      ...prev,
+      name: prev.name || user?.name || '',
+      email: prev.email || user?.email || '',
+      phone: prev.phone || user?.phoneNumber || '',
+      targetGoal: ''
+    }));
     setCooldownStatus(null);
     setShowInfoModal(true);
-    checkAttemptCooldown(testModule, candidateInfo.email);
+    checkAttemptCooldown(testModule, candidateInfo.email || user?.email);
   };
 
   const handleProceedToTest = (e) => {
@@ -123,6 +130,10 @@ const FreeModules = () => {
     if (activeTab === 'university') return c.title.toLowerCase().includes('university') || c.title.toLowerCase().includes('admission');
     return true;
   });
+
+  const isUnivTest = selectedTest?.title?.toLowerCase().includes('university') || selectedTest?.title?.toLowerCase().includes('admission');
+  const targetLabel = isUnivTest ? 'Target University' : 'Target Band Score';
+  const targetPlaceholder = isUnivTest ? 'e.g. North South University, BRAC, IBA' : 'e.g. Band 7.0+, Band 7.5, Band 8.0';
 
   return (
     <main style={{ minHeight: '85vh', paddingTop: '120px', paddingBottom: '80px' }}>
@@ -542,13 +553,13 @@ const FreeModules = () => {
 
               <div>
                 <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '6px' }}>
-                  Target Exam Goal
+                  {targetLabel}
                 </label>
                 <div style={{ display: 'flex', alignItems: 'center', background: 'rgba(255,255,255,0.03)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)', padding: '0 14px' }}>
                   <Target size={16} style={{ color: 'var(--text-light)', marginRight: '10px' }} />
                   <input 
                     type="text" 
-                    placeholder="e.g. Target IELTS 7.0+ or NSU/BRAC Admission" 
+                    placeholder={targetPlaceholder} 
                     value={candidateInfo.targetGoal}
                     onChange={(e) => setCandidateInfo({ ...candidateInfo, targetGoal: e.target.value })}
                     style={{ width: '100%', padding: '12px 0', background: 'none', border: 'none', color: 'var(--text-main)', fontSize: '0.9rem' }}
