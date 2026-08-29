@@ -36,10 +36,18 @@ const courseSchema = new mongoose.Schema({
   cooldownDays: { type: Number, default: 10 },
   timeLimitMinutes: { type: Number, default: 15 },
   passThresholdPercent: { type: Number, default: 50 },
+  listeningAudioUrl: { type: String, default: '' },
+  readingPassage: { type: String, default: '' },
+  speakingPrompt: { type: String, default: '' },
   testQuestions: [{
+    section: {
+      type: String,
+      enum: ['listening', 'reading', 'writing', 'speaking', 'general'],
+      default: 'general'
+    },
     questionType: {
       type: String,
-      enum: ['mcq', 'true_false', 'fill_in_the_blank', 'writing'],
+      enum: ['mcq', 'true_false', 'fill_in_the_blank', 'direct_question', 'list_of_headings', 'writing', 'speaking'],
       default: 'mcq'
     },
     question: { type: String },

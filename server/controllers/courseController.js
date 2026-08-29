@@ -35,7 +35,7 @@ const getCourseById = async (req, res) => {
 // @access  Private/Admin
 const createCourse = async (req, res) => {
   try {
-    const { title, description, price, discountPercent, duration, lecturesCount, mockTestsCount, materialsCount, syllabus, features, image, isTestModule, cooldownDays, timeLimitMinutes, passThresholdPercent, testQuestions, segment, overview, whoShouldJoin, teacherAttendanceThresholdMinutes } = req.body;
+    const { title, description, price, discountPercent, duration, lecturesCount, mockTestsCount, materialsCount, syllabus, features, image, isTestModule, cooldownDays, timeLimitMinutes, passThresholdPercent, testQuestions, listeningAudioUrl, readingPassage, speakingPrompt, segment, overview, whoShouldJoin, teacherAttendanceThresholdMinutes } = req.body;
 
     if (!title || !description) {
       return res.status(400).json({ message: 'Title and description are required' });
@@ -61,6 +61,9 @@ const createCourse = async (req, res) => {
       cooldownDays: cooldownDays !== undefined ? Number(cooldownDays) : 10,
       timeLimitMinutes: timeLimitMinutes ? Number(timeLimitMinutes) : 15,
       passThresholdPercent: passThresholdPercent ? Number(passThresholdPercent) : 50,
+      listeningAudioUrl: listeningAudioUrl || '',
+      readingPassage: readingPassage || '',
+      speakingPrompt: speakingPrompt || '',
       testQuestions: testQuestions || []
     });
 

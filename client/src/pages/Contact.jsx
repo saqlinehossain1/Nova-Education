@@ -131,143 +131,104 @@ const Contact = () => {
       {/* Main Container */}
       <div className="container" style={{ maxWidth: '1200px', margin: '0 auto', padding: '0 20px' }}>
         
-        {/* Quick Contact Cards */}
-        <div 
-          style={{ 
-            display: 'grid', 
-            gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', 
-            gap: '20px', 
-            marginBottom: '40px' 
-          }}
-        >
-          {/* Card 1: Email */}
+        {/* Contact at a glance */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px', marginBottom: '34px' }}>
           <div 
             style={{ 
               background: 'var(--bg-card)', 
               border: '1px solid var(--border-color)', 
               borderRadius: 'var(--radius-lg)', 
-              padding: '24px', 
+              padding: '18px 20px', 
               display: 'flex', 
               flexDirection: 'column', 
-              gap: '12px',
+              gap: '10px',
               transition: 'transform 0.3s ease, border-color 0.3s ease',
               boxShadow: 'var(--shadow-sm)'
             }}
           >
-            <div 
-              style={{ 
-                width: '48px', 
-                height: '48px', 
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <div style={{ width: '38px', height: '38px',
                 borderRadius: 'var(--radius-md)', 
                 background: 'rgba(34, 197, 94, 0.12)', 
                 display: 'flex', 
                 alignItems: 'center', 
                 justifyContent: 'center',
                 color: 'var(--secondary-color)'
-              }}
-            >
+              }}>
               <Mail size={24} />
-            </div>
-            <div>
-              <h3 style={{ fontSize: '1.1rem', fontWeight: 700, margin: '0 0 4px 0' }}>Email Coordinator</h3>
-              <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)', margin: '0 0 12px 0' }}>
-                Direct email to our lead administrative team.
-              </p>
+              </div><div><h3 style={{ fontSize: '.95rem', fontWeight: 700, margin: 0 }}>Email support</h3>
               <a 
                 href="mailto:novaedu.bd@gmail.com" 
                 style={{ 
                   color: 'var(--secondary-color)', 
                   fontWeight: 600, 
                   textDecoration: 'none', 
-                  fontSize: '0.95rem',
+                  fontSize: '0.78rem',
                   wordBreak: 'break-all'
                 }}
               >
-                novaedu.bd@gmail.com
-              </a>
+                novaedu.bd@gmail.com</a></div>
             </div>
           </div>
 
-          {/* Card 2: Phone */}
           <div 
             style={{ 
               background: 'var(--bg-card)', 
               border: '1px solid var(--border-color)', 
               borderRadius: 'var(--radius-lg)', 
-              padding: '24px', 
+              padding: '18px 20px', 
               display: 'flex', 
               flexDirection: 'column', 
-              gap: '12px',
+              gap: '10px',
               transition: 'transform 0.3s ease, border-color 0.3s ease',
               boxShadow: 'var(--shadow-sm)'
             }}
           >
-            <div 
-              style={{ 
-                width: '48px', 
-                height: '48px', 
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}><div style={{ width: '38px', height: '38px',
                 borderRadius: 'var(--radius-md)', 
                 background: 'rgba(34, 197, 94, 0.12)', 
                 display: 'flex', 
                 alignItems: 'center', 
                 justifyContent: 'center',
                 color: 'var(--secondary-color)'
-              }}
-            >
+              }}>
               <Phone size={24} />
-            </div>
-            <div>
-              <h3 style={{ fontSize: '1.1rem', fontWeight: 700, margin: '0 0 4px 0' }}>Official Phone Helpline</h3>
-              <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)', margin: '0 0 12px 0' }}>
-                Sunday to Thursday (9:00 AM - 8:00 PM).
-              </p>
+              </div><div><h3 style={{ fontSize: '.95rem', fontWeight: 700, margin: 0 }}>Phone helpline</h3>
               <a 
                 href="tel:01330063423" 
                 style={{ 
                   color: 'var(--secondary-color)', 
                   fontWeight: 600, 
                   textDecoration: 'none', 
-                  fontSize: '0.95rem' 
+                  fontSize: '.82rem' 
                 }}
               >
-                01330063423
-              </a>
-            </div>
+                01330063423</a></div></div>
           </div>
 
-          {/* Card 3: Direct WhatsApp Support */}
           <div 
             style={{ 
               background: 'var(--bg-card)', 
               border: '1px solid var(--border-color)', 
               borderRadius: 'var(--radius-lg)', 
-              padding: '24px', 
+              padding: '18px 20px', 
               display: 'flex', 
               flexDirection: 'column', 
-              gap: '12px',
+              gap: '10px',
               transition: 'transform 0.3s ease, border-color 0.3s ease',
               boxShadow: 'var(--shadow-sm)'
             }}
           >
-            <div 
-              style={{ 
-                width: '48px', 
-                height: '48px', 
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}><div style={{ width: '38px', height: '38px',
                 borderRadius: 'var(--radius-md)', 
                 background: 'rgba(34, 197, 94, 0.12)', 
                 display: 'flex', 
                 alignItems: 'center', 
                 justifyContent: 'center',
                 color: '#22C55E'
-              }}
-            >
+              }}>
               <MessageSquare size={24} />
-            </div>
-            <div>
-              <h3 style={{ fontSize: '1.1rem', fontWeight: 700, margin: '0 0 4px 0' }}>Direct WhatsApp Help Desk</h3>
-              <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)', margin: '0 0 12px 0' }}>
-                Instant support for payment & quick queries.
-              </p>
+              </div><div><h3 style={{ fontSize: '.95rem', fontWeight: 700, margin: 0 }}>WhatsApp help desk</h3>
               <a 
                 href="https://wa.me/8801330063423" 
                 target="_blank" 
@@ -276,61 +237,20 @@ const Contact = () => {
                   color: '#22C55E', 
                   fontWeight: 600, 
                   textDecoration: 'none', 
-                  fontSize: '0.95rem',
+                  fontSize: '.78rem',
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '6px'
                 }}
               >
-                Chat on WhatsApp <ExternalLink size={14} />
-              </a>
-            </div>
-          </div>
-
-          {/* Card 4: Response Guarantee */}
-          <div 
-            style={{ 
-              background: 'var(--bg-card)', 
-              border: '1px solid var(--border-color)', 
-              borderRadius: 'var(--radius-lg)', 
-              padding: '24px', 
-              display: 'flex', 
-              flexDirection: 'column', 
-              gap: '12px',
-              transition: 'transform 0.3s ease, border-color 0.3s ease',
-              boxShadow: 'var(--shadow-sm)'
-            }}
-          >
-            <div 
-              style={{ 
-                width: '48px', 
-                height: '48px', 
-                borderRadius: 'var(--radius-md)', 
-                background: 'rgba(245, 158, 11, 0.12)', 
-                display: 'flex', 
-                alignItems: 'center', 
-                justifyContent: 'center',
-                color: 'var(--cta-color)'
-              }}
-            >
-              <Clock size={24} />
-            </div>
-            <div>
-              <h3 style={{ fontSize: '1.1rem', fontWeight: 700, margin: '0 0 4px 0' }}>Response Window</h3>
-              <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)', margin: '0 0 12px 0' }}>
-                All ticket queries answered within 24 hours guaranteed.
-              </p>
-              <span style={{ color: 'var(--cta-color)', fontWeight: 600, fontSize: '0.9rem' }}>
-                Fast Track Support
-              </span>
-            </div>
+                Chat on WhatsApp <ExternalLink size={14} /></a></div></div>
           </div>
         </div>
 
         {/* ========================================================== */}
         {/* CONDITIONAL WHATSAPP COMMUNITY SECTION (USER AUTH DEPENDENT) */}
         {/* ========================================================== */}
-        <div style={{ marginBottom: '48px' }}>
+        {false && <div style={{ marginBottom: '48px' }}>
           {user ? (
             /* UNLOCKED FOR LOGGED IN USERS (STUDENTS & TEACHERS) */
             <div 
@@ -421,7 +341,7 @@ const Contact = () => {
                 {/* Right Join Action Button */}
                 <div className="whatsapp-community-card-actions" style={{ flex: '0 0 auto', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
                   <a 
-                    href="https://chat.whatsapp.com/G5nNovaEduCommunityLinkSample" 
+                    href="https://chat.whatsapp.com/KBM46HHaLny9UoKTPWorsM?s=sw&p=i&mlu=0&amv=2" 
                     target="_blank" 
                     rel="noopener noreferrer" 
                     className="btn btn-primary"
@@ -517,7 +437,7 @@ const Contact = () => {
               </div>
             </div>
           )}
-        </div>
+        </div>}
 
         {/* Support Form & Information Grid */}
         <div className="contact-main-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '32px', marginBottom: '60px' }}>
@@ -835,6 +755,23 @@ const Contact = () => {
 
           </div>
         </div>
+
+        <section style={{ marginBottom: '48px', padding: '30px', borderRadius: 'var(--radius-xl)', border: '1px solid rgba(34,197,94,.35)', background: 'linear-gradient(135deg, rgba(34,197,94,.08), rgba(59,130,246,.06))' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px' }}>
+            <Users size={24} style={{ color: 'var(--secondary-color)' }} />
+            <h2 style={{ margin: 0, fontSize: '1.5rem' }}>Join the Nova Education community</h2>
+          </div>
+          {user ? <>
+            <p style={{ color: 'var(--text-muted)', lineHeight: 1.6, margin: '0 0 20px' }}>Follow the community groups for study updates, admission guidance, IELTS practice, and announcements.</p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
+              <a href="https://chat.whatsapp.com/KBM46HHaLny9UoKTPWorsM?s=sw&p=i&mlu=0&amv=2" target="_blank" rel="noopener noreferrer" className="btn btn-primary" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '8px' }}><MessageSquare size={18} /> WhatsApp Group <ExternalLink size={15} /></a>
+              <a href="https://www.facebook.com/share/g/1DS4eu7soY/?mibextid=wwXIfr" target="_blank" rel="noopener noreferrer" className="btn btn-secondary" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '8px' }}><Users size={18} /> Facebook Group <ExternalLink size={15} /></a>
+            </div>
+          </> : <>
+            <p style={{ color: 'var(--text-muted)', lineHeight: 1.6, margin: '0 0 18px' }}>Community access is reserved for Nova Education students and registered teachers. Sign in or enroll to unlock the group links.</p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}><Link to="/login" className="btn btn-cta" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '8px' }}><Lock size={17} /> Sign in to unlock</Link><Link to="/courses" className="btn btn-secondary" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '8px' }}>Explore courses <ExternalLink size={15} /></Link></div>
+          </>}
+        </section>
 
         {/* FAQ Section */}
         <div style={{ maxWidth: '900px', margin: '0 auto' }}>

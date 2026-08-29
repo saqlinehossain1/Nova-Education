@@ -4,7 +4,7 @@ const { generateQuestionsWithAI, gradeTestWithAI, checkTestAttempt, consultWithA
 const { protect, authorize } = require('../middleware/authMiddleware');
 
 // Route for Admin/Teacher to generate test questions using AI
-router.post('/generate-questions', protect, authorize('teacher', 'admin'), generateQuestionsWithAI);
+router.post('/generate-questions', protect, authorize('teacher', 'admin', 'coordinator'), generateQuestionsWithAI);
 
 // Route for Students/Candidates to check attempt status
 router.get('/check-attempt', checkTestAttempt);

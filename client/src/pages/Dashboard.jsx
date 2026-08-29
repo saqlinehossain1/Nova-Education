@@ -189,6 +189,7 @@ const Dashboard = () => {
   const [users, setUsers] = useState([]);
   const [enrollments, setEnrollments] = useState([]);
   const [coursesList, setCoursesList] = useState([]);
+  const [freeTestsList, setFreeTestsList] = useState([]);
   const [pendingUsers, setPendingUsers] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -508,12 +509,273 @@ const Dashboard = () => {
     cooldownDays: 10,
     timeLimitMinutes: 15,
     passThresholdPercent: 50,
+    listeningAudioUrl: '',
+    readingPassage: '',
+    speakingPrompt: '',
     syllabusInput: '',
     featuresInput: '',
     testQuestions: defaultIeltsQuestions
   });
   const [testModuleMsg, setTestModuleMsg] = useState('');
   const [editingTestId, setEditingTestId] = useState(null);
+
+  // Module-specific AI Question Generation State
+  const [aiModuleLoading, setAiModuleLoading] = useState({ listening: false, reading: false, writing: false, speaking: false });
+  const [aiModulePromptInput, setAiModulePromptInput] = useState({ listening: '', reading: '', writing: '', speaking: '' });
+  const [aiModuleMsg, setAiModuleMsg] = useState({ listening: '', reading: '', writing: '', speaking: '' });
+
+  const handleGenerateModuleAiQuestions = async (moduleType) => {
+    const target = moduleType.toLowerCase();
+    setAiModuleLoading(prev => ({ ...prev, [target]: true }));
+    setAiModuleMsg(prev => ({ ...prev, [target]: `✨ AI is generating ${target.toUpperCase()} questions...` }));
+
+    let promptText = aiModulePromptInput[target] || '';
+    if (target === 'listening' && !promptText) promptText = testModuleForm.listeningAudioUrl || 'Academic seminar audio track';
+    if (target === 'reading' && !promptText) promptText = testModuleForm.readingPassage || 'Academic renewable energy passage';
+    if (target === 'writing' && !promptText) promptText = 'IELTS Writing Task 2 Essay';
+    if (target === 'speaking' && !promptText) promptText = testModuleForm.speakingPrompt || 'IELTS Speaking Part 2 Cue Card Topic';
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/ai/generate-questions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          moduleType: target,
+          promptInput: promptText,
+          listeningAudioUrl: testModuleForm.listeningAudioUrl,
+          testTitle: testModuleForm.title || 'Diagnostic Placement Test'
+        })
+      });
+
+      const data = await res.json();
+      if (res.ok && data.questions) {
+        setTestModuleForm(prev => {
+          const currentQuestions = prev.testQuestions || [];
+          const otherModuleQuestions = currentQuestions.filter(q => (q.section || '').toLowerCase() !== target);
+          const newQuestions = [...otherModuleQuestions, ...data.questions];
+
+          return {
+            ...prev,
+            listeningAudioUrl: data.listeningAudioUrl || prev.listeningAudioUrl,
+            readingPassage: data.readingPassage || prev.readingPassage,
+            speakingPrompt: data.speakingPrompt || prev.speakingPrompt,
+            testQuestions: newQuestions
+          };
+        });
+
+        setAiModuleMsg(prev => ({ ...prev, [target]: `✅ Generated ${data.questions.length} ${target.toUpperCase()} question(s)!` }));
+        setTimeout(() => {
+          setAiModuleMsg(prev => ({ ...prev, [target]: '' }));
+        }, 3000);
+      } else {
+        setAiModuleMsg(prev => ({ ...prev, [target]: data.message || 'Failed to generate questions' }));
+      }
+    } catch (err) {
+      console.error(err);
+      setAiModuleMsg(prev => ({ ...prev, [target]: 'Server error generating questions' }));
+    } finally {
+      setAiModuleLoading(prev => ({ ...prev, [target]: false }));
+    }
+  };
+
+  const renderModuleQuestionsBlock = (targetSection) => {
+    const matchingQs = (testModuleForm.testQuestions || [])
+      .map((q, idx) => ({ ...q, originalIndex: idx }))
+      .filter(q => (q.section || 'general').toLowerCase() === targetSection.toLowerCase());
+
+    return (
+      <div style={{ marginTop: '16px', borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: '14px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
+          <h6 style={{ margin: 0, fontWeight: 800, fontSize: '0.85rem', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+            Questions in {targetSection.toUpperCase()} Module ({matchingQs.length})
+          </h6>
+          <button
+            type="button"
+            onClick={() => {
+              setTestModuleForm(prev => ({
+                ...prev,
+                testQuestions: [
+                  ...(prev.testQuestions || []),
+                  {
+                    section: targetSection,
+                    questionType: targetSection === 'writing' ? 'writing' : targetSection === 'speaking' ? 'speaking' : 'mcq',
+                    question: `New ${targetSection.toUpperCase()} Question Prompt`,
+                    options: targetSection === 'writing' || targetSection === 'speaking' ? [] : ['A) Option 1', 'B) Option 2', 'C) Option 3', 'D) Option 4'],
+                    correctIndex: 0,
+                    correctAnswerText: '',
+                    explanation: '',
+                    maxMarks: targetSection === 'writing' || targetSection === 'speaking' ? 10 : 1
+                  }
+                ]
+              }));
+            }}
+            className="btn btn-secondary" style={{ padding: '4px 10px', fontSize: '0.75rem', fontWeight: 700 }}
+          >
+            <Plus size={12} /> Add Manual {targetSection.toUpperCase()} Question
+          </button>
+        </div>
+
+        {matchingQs.length === 0 ? (
+          <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontStyle: 'italic', padding: '10px 0' }}>
+            No questions added for this module yet. Click the AI generator button above or add a manual question.
+          </div>
+        ) : (
+          matchingQs.map((q, sIdx) => {
+            const qIdx = q.originalIndex;
+            const qType = q.questionType || 'mcq';
+
+            return (
+              <div key={qIdx} style={{ marginBottom: '12px', padding: '12px', borderRadius: 'var(--radius-md)', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.06)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <span style={{ fontWeight: 800, fontSize: '0.8rem', color: 'var(--secondary-color)' }}>Q#{sIdx + 1}</span>
+                    <select
+                      value={qType}
+                      onChange={e => {
+                        const updated = [...testModuleForm.testQuestions];
+                        const newType = e.target.value;
+                        if (testModuleForm.kind === 'admission' && newType !== 'mcq') return;
+                        updated[qIdx].questionType = newType;
+                        if (newType === 'true_false') {
+                          updated[qIdx].options = ['True', 'False', 'Not Given'];
+                        } else if ((newType === 'mcq' || newType === 'list_of_headings') && (!updated[qIdx].options || updated[qIdx].options.length === 0)) {
+                          updated[qIdx].options = newType === 'list_of_headings' 
+                            ? ['i. Heading 1', 'ii. Heading 2', 'iii. Heading 3', 'iv. Heading 4']
+                            : ['A) Option 1', 'B) Option 2', 'C) Option 3', 'D) Option 4'];
+                        }
+                        setTestModuleForm({ ...testModuleForm, testQuestions: updated });
+                      }}
+                      style={{ padding: '3px 6px', borderRadius: 'var(--radius-sm)', background: 'rgba(7,10,19,0.9)', color: 'var(--text-main)', fontSize: '0.75rem', fontWeight: 700 }}
+                    >
+                      <option value="mcq">📌 MCQ</option>
+                      <option value="true_false">⚖️ True / False / Not Given</option>
+                      <option value="fill_in_the_blank">✏️ Fill in Blank</option>
+                      <option value="direct_question">❓ Direct Short Answer</option>
+                      <option value="list_of_headings">🏷️ List of Headings</option>
+                      <option value="writing">📝 Essay Task</option>
+                      <option value="speaking">🗣️ Speaking Cue Card Task</option>
+                    </select>
+                  </div>
+
+                  <button 
+                    type="button" 
+                    onClick={() => {
+                      const updated = [...testModuleForm.testQuestions];
+                      updated.splice(qIdx, 1);
+                      setTestModuleForm({ ...testModuleForm, testQuestions: updated });
+                    }}
+                    style={{ background: 'none', border: 'none', color: '#EF4444', cursor: 'pointer', fontSize: '0.75rem', fontWeight: 700 }}
+                  >
+                    Remove
+                  </button>
+                </div>
+
+                {/* Question Text Prompt */}
+                {qType === 'writing' || qType === 'speaking' ? (
+                  <textarea
+                    rows="2"
+                    placeholder="Enter prompt instructions..."
+                    value={q.question}
+                    onChange={e => {
+                      const updated = [...testModuleForm.testQuestions];
+                      updated[qIdx].question = e.target.value;
+                      setTestModuleForm({ ...testModuleForm, testQuestions: updated });
+                    }}
+                    style={{ width: '100%', boxSizing: 'border-box', padding: '6px 8px', marginBottom: '6px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.8)', color: 'var(--text-main)', fontSize: '0.8rem' }}
+                  ></textarea>
+                ) : (
+                  <input 
+                    type="text" placeholder="Enter question prompt..."
+                    value={q.question}
+                    onChange={e => {
+                      const updated = [...testModuleForm.testQuestions];
+                      updated[qIdx].question = e.target.value;
+                      setTestModuleForm({ ...testModuleForm, testQuestions: updated });
+                    }}
+                    style={{ width: '100%', boxSizing: 'border-box', padding: '6px 8px', marginBottom: '6px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.8)', color: 'var(--text-main)', fontSize: '0.8rem' }}
+                  />
+                )}
+
+                {/* Type specific fields */}
+                {(qType === 'mcq' || qType === 'list_of_headings') && (
+                  <div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '6px', marginBottom: '6px' }}>
+                      {(q.options || ['Option 1', 'Option 2', 'Option 3', 'Option 4']).map((opt, optIdx) => (
+                        <input 
+                          key={optIdx}
+                          type="text"
+                          value={opt}
+                          onChange={e => {
+                            const updated = [...testModuleForm.testQuestions];
+                            updated[qIdx].options[optIdx] = e.target.value;
+                            setTestModuleForm({ ...testModuleForm, testQuestions: updated });
+                          }}
+                          style={{ width: '100%', boxSizing: 'border-box', padding: '6px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.8)', color: 'var(--text-main)', fontSize: '0.78rem' }}
+                        />
+                      ))}
+                    </div>
+                    <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                      <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600 }}>Correct Option:</label>
+                      <select 
+                        value={q.correctIndex || 0}
+                        onChange={e => {
+                          const updated = [...testModuleForm.testQuestions];
+                          updated[qIdx].correctIndex = Number(e.target.value);
+                          setTestModuleForm({ ...testModuleForm, testQuestions: updated });
+                        }}
+                        style={{ padding: '4px 8px', borderRadius: 'var(--radius-sm)', background: 'rgba(7,10,19,0.9)', color: 'var(--text-main)', fontSize: '0.78rem', fontWeight: 700 }}
+                      >
+                        {(q.options || []).map((opt, optIdx) => (
+                          <option key={optIdx} value={optIdx}>Option {optIdx + 1}: {opt}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                )}
+
+                {qType === 'true_false' && (
+                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center', margin: '4px 0' }}>
+                    <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Correct Value:</label>
+                    <select 
+                      value={q.correctIndex || 0}
+                      onChange={e => {
+                        const updated = [...testModuleForm.testQuestions];
+                        updated[qIdx].correctIndex = Number(e.target.value);
+                        setTestModuleForm({ ...testModuleForm, testQuestions: updated });
+                      }}
+                      style={{ padding: '4px 8px', borderRadius: 'var(--radius-sm)', background: 'rgba(7,10,19,0.9)', color: 'var(--text-main)', fontSize: '0.78rem' }}
+                    >
+                      <option value={0}>True</option>
+                      <option value={1}>False</option>
+                      <option value={2}>Not Given</option>
+                    </select>
+                  </div>
+                )}
+
+                {(qType === 'fill_in_the_blank' || qType === 'direct_question') && (
+                  <div style={{ margin: '4px 0' }}>
+                    <input 
+                      type="text" placeholder="Exact correct answer keyword..."
+                      value={q.correctAnswerText || ''}
+                      onChange={e => {
+                        const updated = [...testModuleForm.testQuestions];
+                        updated[qIdx].correctAnswerText = e.target.value;
+                        setTestModuleForm({ ...testModuleForm, testQuestions: updated });
+                      }}
+                      style={{ width: '100%', padding: '6px 8px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.8)', color: 'var(--text-main)', fontSize: '0.78rem' }}
+                    />
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
+    );
+  };
 
   // Batch Management Modal & Process State
   const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
@@ -894,6 +1156,13 @@ const Dashboard = () => {
         const data = await res.json();
         setCoursesList(data);
       }
+    } catch (err) { console.error(err); }
+  };
+
+  const fetchFreeTests = async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/free-tests?all=true`, { headers: { Authorization: `Bearer ${token}` } });
+      if (res.ok) setFreeTestsList(await res.json());
     } catch (err) { console.error(err); }
   };
 
@@ -1291,6 +1560,7 @@ const Dashboard = () => {
     try {
       await Promise.all([
         fetchCourses(),
+        fetchFreeTests(),
         fetchBatches(),
         fetchAnnouncements(),
         fetchMaterials(),
@@ -1504,6 +1774,8 @@ const Dashboard = () => {
 
     const payload = {
       ...testModuleForm,
+      kind: testModuleForm.kind || 'admission',
+      questions: testModuleForm.testQuestions,
       price: 0,
       isTestModule: true,
       cooldownDays: testModuleForm.cooldownDays !== undefined ? Number(testModuleForm.cooldownDays) : 10,
@@ -1516,8 +1788,8 @@ const Dashboard = () => {
     };
 
     try {
-      const url = editingTestId ? `${API_BASE_URL}/courses/${editingTestId}` : `${API_BASE_URL}/courses`;
-      const method = editingTestId ? 'PUT' : 'POST';
+      const url = `${API_BASE_URL}/free-tests/${payload.kind}`;
+      const method = 'PUT';
 
       const res = await fetch(url, {
         method,
@@ -1542,7 +1814,7 @@ const Dashboard = () => {
           testQuestions: defaultIeltsQuestions
         });
         setIsTestModalOpen(false);
-        await fetchCourses();
+        await Promise.all([fetchCourses(), fetchFreeTests()]);
       } else {
         const data = await res.json();
         setTestModuleMsg(data.message || 'Failed to save evaluation test');
@@ -1569,6 +1841,22 @@ const Dashboard = () => {
         } catch (err) { console.error(err); }
       }
     );
+  };
+
+  const handleDeleteFreeTest = (kind) => {
+    triggerDeleteConfirm('Delete Free Test', 'This will remove the selected evaluation slot and its question bank.', async () => {
+      const res = await fetch(`${API_BASE_URL}/free-tests/${kind}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+      if (res.ok) await fetchFreeTests();
+    });
+  };
+
+  const handleToggleFreeTest = async test => {
+    const res = await fetch(`${API_BASE_URL}/free-tests/${test.kind}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ ...test, isActive: !test.isActive, questions: test.questions || [] })
+    });
+    if (res.ok) await fetchFreeTests();
   };
 
   // Profile submit
@@ -2470,9 +2758,12 @@ const Dashboard = () => {
       if (res.ok && data.questions) {
         setTestModuleForm(prev => ({
           ...prev,
+          listeningAudioUrl: data.listeningAudioUrl || prev.listeningAudioUrl || '',
+          readingPassage: data.readingPassage || prev.readingPassage || '',
+          speakingPrompt: data.speakingPrompt || prev.speakingPrompt || '',
           testQuestions: data.questions
         }));
-        setAiMsg('✨ Questions successfully generated and added to Question Bank!');
+        setAiMsg('✨ 4-Module Test & Questions successfully generated by AI!');
         setTimeout(() => {
           setIsAiPromptModalOpen(false);
           setAiMsg('');
@@ -3045,7 +3336,7 @@ const Dashboard = () => {
   });
 
   // Segment Courses into Free Evaluation Tests vs Paid Courses Catalog
-  const freeTestModules = coursesList.filter(c => c.price === 0 || c.isTestModule);
+  const freeTestModules = freeTestsList;
   const paidCoursesCatalog = coursesList.filter(c => c.price > 0 && !c.isTestModule);
 
   if (authLoading) {
@@ -4760,11 +5051,12 @@ const Dashboard = () => {
                           onClick={() => {
                             setEditingTestId(null);
                             setTestModuleForm({
+                              kind: 'admission',
                               title: '',
                               description: '',
                               timeLimitMinutes: 15,
                               passThresholdPercent: 50,
-                              testQuestions: defaultIeltsQuestions
+                              testQuestions: defaultIeltsQuestions.map(question => ({ ...question, section: 'general', questionType: 'mcq', maxMarks: 1 }))
                             });
                             setTestModuleMsg('');
                             setIsTestModalOpen(true);
@@ -4797,6 +5089,13 @@ const Dashboard = () => {
                           {testModuleMsg && <p style={{ color: 'var(--secondary-color)', fontSize: '0.9rem', marginBottom: '16px', padding: '12px', background: 'rgba(34, 197, 94, 0.1)', border: '1px solid var(--secondary-color)', borderRadius: 'var(--radius-sm)' }}>{testModuleMsg}</p>}
 
                           <form onSubmit={handleTestModuleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                            <div>
+                              <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '4px' }}>Assessment slot *</label>
+                              <select value={testModuleForm.kind || 'admission'} onChange={e => setTestModuleForm({ ...testModuleForm, kind: e.target.value })} style={{ width: '100%', padding: '10px', borderRadius: 'var(--radius-md)', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)' }}>
+                                <option value="admission">Private University Admission (MCQs & Analytical Essay)</option>
+                                <option value="ielts">IELTS (Listening, Reading, Writing, Speaking)</option>
+                              </select>
+                            </div>
                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
                               <div>
                                 <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '4px' }}>Test Module Title *</label>
@@ -4844,7 +5143,7 @@ const Dashboard = () => {
                               ></textarea>
                             </div>
 
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
                               <div>
                                 <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '4px' }}>Test Modules & Format (1 item per line)</label>
                                 <textarea 
@@ -4864,236 +5163,376 @@ const Dashboard = () => {
                               </div>
                             </div>
 
-                            {/* Test Question Bank Editor */}
-                            <div style={{ border: '1px solid var(--border-color)', borderRadius: 'var(--radius-lg)', padding: '20px', background: 'rgba(0,0,0,0.2)' }}>
-                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
-                                <h5 style={{ margin: 0, fontWeight: 800, fontSize: '0.95rem' }}>Question Bank Builder ({testModuleForm.testQuestions?.length || 0} Questions)</h5>
-                                <div style={{ display: 'flex', gap: '10px' }}>
-                                  <button 
+                            {testModuleForm.kind === 'ielts' ? (
+                            <>
+                            {/* IELTS Segmented Module Configs & Dedicated AI Designers */}
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+
+                              {/* MODULE 1: LISTENING CARD */}
+                              <div style={{ background: 'rgba(34,197,94,0.03)', border: '1px solid rgba(34,197,94,0.25)', padding: '20px', borderRadius: 'var(--radius-lg)' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
+                                  <h5 style={{ margin: 0, fontWeight: 800, fontSize: '0.98rem', color: 'var(--secondary-color)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                    🎧 1. Listening Module Designer (10 Fixed Questions)
+                                  </h5>
+                                  <button
                                     type="button"
-                                    onClick={() => {
-                                      setIsAiPromptModalOpen(true);
-                                      setAiMsg('');
-                                    }}
-                                    className="btn btn-primary" style={{ padding: '6px 14px', fontSize: '0.8rem', fontWeight: 700, background: 'linear-gradient(135deg, rgba(34,197,94,0.25) 0%, rgba(16,185,129,0.4) 100%)', border: '1px solid var(--secondary-color)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                                    disabled={aiModuleLoading.listening}
+                                    onClick={() => handleGenerateModuleAiQuestions('listening')}
+                                    className="btn btn-primary"
+                                    style={{ padding: '7px 16px', fontSize: '0.8rem', fontWeight: 800, background: 'linear-gradient(135deg, rgba(34,197,94,0.25) 0%, rgba(16,185,129,0.4) 100%)', border: '1px solid var(--secondary-color)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
                                   >
-                                    <Sparkles size={14} style={{ color: 'var(--secondary-color)' }} /> ✨ AI Question Designer
-                                  </button>
-                                  <button 
-                                    type="button"
-                                    onClick={() => {
-                                      setTestModuleForm(prev => ({
-                                        ...prev,
-                                        testQuestions: [
-                                          ...(prev.testQuestions || []),
-                                          { questionType: 'mcq', question: `New Question Prompt ${prev.testQuestions?.length + 1}`, options: ['A) Option 1', 'B) Option 2', 'C) Option 3', 'D) Option 4'], correctIndex: 0, correctAnswerText: '', explanation: '', maxMarks: 1 }
-                                        ]
-                                      }));
-                                    }}
-                                    className="btn btn-secondary" style={{ padding: '6px 12px', fontSize: '0.78rem' }}
-                                  >
-                                    <Plus size={14} /> Add Manual Question
+                                    {aiModuleLoading.listening ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} style={{ color: 'var(--secondary-color)' }} />}
+                                    {aiModuleLoading.listening ? 'Generating 10 Questions...' : '✨ AI Generate 10 Listening Questions'}
                                   </button>
                                 </div>
+
+                                {aiModuleMsg.listening && (
+                                  <div style={{ fontSize: '0.8rem', color: 'var(--secondary-color)', fontWeight: 700, marginBottom: '10px' }}>
+                                    {aiModuleMsg.listening}
+                                  </div>
+                                )}
+
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '16px' }}>
+                                  <div>
+                                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, marginBottom: '4px', color: 'var(--text-muted)' }}>YouTube Audio/Video URL</label>
+                                    <input 
+                                      type="text" placeholder="e.g. https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+                                      value={testModuleForm.listeningAudioUrl || ''} onChange={e => setTestModuleForm({ ...testModuleForm, listeningAudioUrl: e.target.value })}
+                                      style={{ width: '100%', padding: '8px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.9)', color: 'var(--text-main)', fontSize: '0.82rem' }}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, marginBottom: '4px', color: 'var(--text-muted)' }}>Raw Audio Notes / Transcript Input for AI (Optional)</label>
+                                    <input 
+                                      type="text" placeholder="Paste rough audio transcript or topic notes..."
+                                      value={aiModulePromptInput.listening || ''} onChange={e => setAiModulePromptInput({ ...aiModulePromptInput, listening: e.target.value })}
+                                      style={{ width: '100%', padding: '8px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.9)', color: 'var(--text-main)', fontSize: '0.82rem' }}
+                                    />
+                                  </div>
+                                </div>
+
+                                {renderModuleQuestionsBlock('listening')}
                               </div>
 
-                              {(testModuleForm.testQuestions || []).map((q, qIdx) => {
-                                const qType = q.questionType || 'mcq';
+                              {/* MODULE 2: READING CARD */}
+                              <div style={{ background: 'rgba(59,130,246,0.03)', border: '1px solid rgba(59,130,246,0.25)', padding: '20px', borderRadius: 'var(--radius-lg)' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
+                                  <h5 style={{ margin: 0, fontWeight: 800, fontSize: '0.98rem', color: '#60a5fa', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                    📖 2. Reading Module Designer (Passage + 10 Fixed Questions)
+                                  </h5>
+                                  <button
+                                    type="button"
+                                    disabled={aiModuleLoading.reading}
+                                    onClick={() => handleGenerateModuleAiQuestions('reading')}
+                                    className="btn btn-primary"
+                                    style={{ padding: '7px 16px', fontSize: '0.8rem', fontWeight: 800, background: 'linear-gradient(135deg, rgba(59,130,246,0.25) 0%, rgba(37,99,235,0.4) 100%)', border: '1px solid #60a5fa', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                                  >
+                                    {aiModuleLoading.reading ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} style={{ color: '#60a5fa' }} />}
+                                    {aiModuleLoading.reading ? 'Generating Passage & Questions...' : '✨ AI Generate Passage & 10 Reading Qs'}
+                                  </button>
+                                </div>
 
-                                return (
-                                  <div key={qIdx} style={{ marginBottom: '16px', padding: '16px', borderRadius: 'var(--radius-md)', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.08)' }}>
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
-                                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', maxWidth: '100%' }}>
-                                        <span style={{ fontWeight: 800, fontSize: '0.85rem', color: 'var(--secondary-color)', whiteSpace: 'nowrap' }}>Question #{qIdx + 1}</span>
-                                        <select
-                                          value={qType}
-                                          onChange={e => {
-                                            const updated = [...testModuleForm.testQuestions];
-                                            const newType = e.target.value;
-                                            updated[qIdx].questionType = newType;
-                                            if (newType === 'true_false') {
-                                              updated[qIdx].options = ['True', 'False', 'Not Given'];
-                                            } else if (newType === 'mcq' && (!updated[qIdx].options || updated[qIdx].options.length === 0)) {
-                                              updated[qIdx].options = ['A) Option 1', 'B) Option 2', 'C) Option 3', 'D) Option 4'];
-                                            }
-                                            setTestModuleForm({ ...testModuleForm, testQuestions: updated });
-                                          }}
-                                          style={{ padding: '4px 8px', borderRadius: 'var(--radius-sm)', background: 'rgba(7,10,19,0.9)', color: 'var(--text-main)', fontSize: '0.78rem', fontWeight: 700, maxWidth: '100%' }}
-                                        >
-                                          <option value="mcq">📌 Multiple Choice (MCQ)</option>
-                                          <option value="true_false">⚖️ True / False / Not Given</option>
-                                          <option value="fill_in_the_blank">✏️ Fill in the Blank</option>
-                                          <option value="writing">📝 Broad Essay / Writing Task</option>
-                                        </select>
+                                {aiModuleMsg.reading && (
+                                  <div style={{ fontSize: '0.8rem', color: '#60a5fa', fontWeight: 700, marginBottom: '10px' }}>
+                                    {aiModuleMsg.reading}
+                                  </div>
+                                )}
+
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '16px' }}>
+                                  <div>
+                                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, marginBottom: '4px', color: 'var(--text-muted)' }}>AI Topic / Subject Prompt (e.g. Climate Change, Renewable Energy)</label>
+                                    <input 
+                                      type="text" placeholder="Enter topic for AI passage generation..."
+                                      value={aiModulePromptInput.reading || ''} onChange={e => setAiModulePromptInput({ ...aiModulePromptInput, reading: e.target.value })}
+                                      style={{ width: '100%', padding: '8px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.9)', color: 'var(--text-main)', fontSize: '0.82rem' }}
+                                    />
+                                  </div>
+
+                                  <div>
+                                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, marginBottom: '4px', color: 'var(--text-muted)' }}>Reading Section Passage Text (Editable)</label>
+                                    <textarea 
+                                      rows="4" placeholder="Enter full reading passage (Paragraph A, Paragraph B, Paragraph C)..."
+                                      value={testModuleForm.readingPassage || ''} onChange={e => setTestModuleForm({ ...testModuleForm, readingPassage: e.target.value })}
+                                      style={{ width: '100%', padding: '8px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.9)', color: 'var(--text-main)', fontSize: '0.82rem' }}
+                                    ></textarea>
+                                  </div>
+                                </div>
+
+                                {renderModuleQuestionsBlock('reading')}
+                              </div>
+
+                              {/* MODULE 3: WRITING CARD */}
+                              <div style={{ background: 'rgba(245,158,11,0.03)', border: '1px solid rgba(245,158,11,0.25)', padding: '20px', borderRadius: 'var(--radius-lg)' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
+                                  <h5 style={{ margin: 0, fontWeight: 800, fontSize: '0.98rem', color: '#F59E0B', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                    ✍️ 3. Writing Module Designer (1 Essay Task Prompt)
+                                  </h5>
+                                  <button
+                                    type="button"
+                                    disabled={aiModuleLoading.writing}
+                                    onClick={() => handleGenerateModuleAiQuestions('writing')}
+                                    className="btn btn-primary"
+                                    style={{ padding: '7px 16px', fontSize: '0.8rem', fontWeight: 800, background: 'linear-gradient(135deg, rgba(245,158,11,0.25) 0%, rgba(217,119,6,0.4) 100%)', border: '1px solid #F59E0B', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                                  >
+                                    {aiModuleLoading.writing ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} style={{ color: '#F59E0B' }} />}
+                                    {aiModuleLoading.writing ? 'Generating Essay Prompt...' : '✨ AI Generate Writing Task 2 Essay'}
+                                  </button>
+                                </div>
+
+                                {aiModuleMsg.writing && (
+                                  <div style={{ fontSize: '0.8rem', color: '#F59E0B', fontWeight: 700, marginBottom: '10px' }}>
+                                    {aiModuleMsg.writing}
+                                  </div>
+                                )}
+
+                                <div style={{ marginBottom: '16px' }}>
+                                  <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, marginBottom: '4px', color: 'var(--text-muted)' }}>Writing Essay Topic / Instruction Prompt for AI</label>
+                                  <input 
+                                    type="text" placeholder="e.g. Technology in education, environmental protection vs economic growth..."
+                                    value={aiModulePromptInput.writing || ''} onChange={e => setAiModulePromptInput({ ...aiModulePromptInput, writing: e.target.value })}
+                                    style={{ width: '100%', padding: '8px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.9)', color: 'var(--text-main)', fontSize: '0.82rem' }}
+                                  />
+                                </div>
+
+                                {renderModuleQuestionsBlock('writing')}
+                              </div>
+
+                              {/* MODULE 4: SPEAKING CARD */}
+                              <div style={{ background: 'rgba(168,85,247,0.03)', border: '1px solid rgba(168,85,247,0.25)', padding: '20px', borderRadius: 'var(--radius-lg)' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
+                                  <h5 style={{ margin: 0, fontWeight: 800, fontSize: '0.98rem', color: '#c084fc', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                    🗣️ 4. Speaking Module Designer (1 Cue Card Task Prompt)
+                                  </h5>
+                                  <button
+                                    type="button"
+                                    disabled={aiModuleLoading.speaking}
+                                    onClick={() => handleGenerateModuleAiQuestions('speaking')}
+                                    className="btn btn-primary"
+                                    style={{ padding: '7px 16px', fontSize: '0.8rem', fontWeight: 800, background: 'linear-gradient(135deg, rgba(168,85,247,0.25) 0%, rgba(147,51,234,0.4) 100%)', border: '1px solid #c084fc', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                                  >
+                                    {aiModuleLoading.speaking ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} style={{ color: '#c084fc' }} />}
+                                    {aiModuleLoading.speaking ? 'Generating Cue Card...' : '✨ AI Generate Speaking Cue Card'}
+                                  </button>
+                                </div>
+
+                                {aiModuleMsg.speaking && (
+                                  <div style={{ fontSize: '0.8rem', color: '#c084fc', fontWeight: 700, marginBottom: '10px' }}>
+                                    {aiModuleMsg.speaking}
+                                  </div>
+                                )}
+
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '16px' }}>
+                                  <div>
+                                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, marginBottom: '4px', color: 'var(--text-muted)' }}>Speaking Topic Prompt for AI</label>
+                                    <input 
+                                      type="text" placeholder="e.g. Describe a memorable journey, an influential teacher, a major life decision..."
+                                      value={aiModulePromptInput.speaking || ''} onChange={e => setAiModulePromptInput({ ...aiModulePromptInput, speaking: e.target.value })}
+                                      style={{ width: '100%', padding: '8px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.9)', color: 'var(--text-main)', fontSize: '0.82rem' }}
+                                    />
+                                  </div>
+
+                                  <div>
+                                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, marginBottom: '4px', color: 'var(--text-muted)' }}>Speaking Section Cue Card Instructions (Editable)</label>
+                                    <textarea 
+                                      rows="3" placeholder="Enter IELTS Speaking Part 2 Cue Card topic instructions..."
+                                      value={testModuleForm.speakingPrompt || ''} onChange={e => setTestModuleForm({ ...testModuleForm, speakingPrompt: e.target.value })}
+                                      style={{ width: '100%', padding: '8px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.9)', color: 'var(--text-main)', fontSize: '0.82rem' }}
+                                    ></textarea>
+                                  </div>
+                                </div>
+
+                                {renderModuleQuestionsBlock('speaking')}
+                              </div>
+
+                            </div>
+                            </>
+                            ) : (
+                              <div style={{ border: '1.5px solid rgba(245,158,11,0.3)', padding: '22px', borderRadius: 'var(--radius-lg)', background: 'rgba(245,158,11,0.04)' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', gap: '12px', flexWrap: 'wrap' }}>
+                                  <div>
+                                    <h5 style={{ margin: 0, color: '#F59E0B', fontSize: '1.05rem', fontWeight: 800 }}>Admission Assessment Question Bank</h5>
+                                    <p style={{ margin: '4px 0 0', color: 'var(--text-muted)', fontSize: '.82rem' }}>Add multiple-choice questions (MCQs) and AI-evaluated Essay / Writing prompts.</p>
+                                  </div>
+                                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                                    <button 
+                                      type="button" 
+                                      className="btn btn-secondary" 
+                                      onClick={() => setTestModuleForm(prev => ({ 
+                                        ...prev, 
+                                        testQuestions: [...(prev.testQuestions || []), { section: 'general', questionType: 'mcq', question: '', options: ['', '', '', ''], correctIndex: 0, explanation: '', maxMarks: 1 }] 
+                                      }))} 
+                                      style={{ padding: '7px 14px', fontSize: '.8rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                                    >
+                                      <Plus size={14} /> Add MCQ
+                                    </button>
+                                    <button 
+                                      type="button" 
+                                      className="btn btn-primary" 
+                                      onClick={() => setTestModuleForm(prev => ({ 
+                                        ...prev, 
+                                        testQuestions: [...(prev.testQuestions || []), { 
+                                          section: 'writing', 
+                                          questionType: 'writing', 
+                                          question: "University Admission Analytical Writing Prompt: 'Explain why you wish to pursue your chosen academic degree and how your leadership skills will contribute to campus life.' (Write at least 80 words)", 
+                                          explanation: 'Evaluated by AI on clarity of purpose, vocabulary, structure, and persuasive impact.', 
+                                          maxMarks: 10 
+                                        }] 
+                                      }))} 
+                                      style={{ padding: '7px 14px', fontSize: '.8rem', background: '#F59E0B', borderColor: '#F59E0B', color: '#070A13', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                                    >
+                                      <Plus size={14} /> ✍️ Add Essay / Writing Question
+                                    </button>
+                                  </div>
+                                </div>
+
+                                {(testModuleForm.testQuestions || []).length === 0 && (
+                                  <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem', textAlign: 'center', padding: '16px' }}>No questions added yet. Click "Add MCQ" or "Add Essay / Writing Question" above.</p>
+                                )}
+
+                                {(testModuleForm.testQuestions || []).map((question, index) => {
+                                  const isEssay = question.questionType === 'writing' || question.section === 'writing';
+
+                                  if (isEssay) {
+                                    return (
+                                      <div key={index} style={{ padding: '16px', marginTop: '12px', border: '1.5px solid rgba(245,158,11,0.4)', borderRadius: 'var(--radius-md)', background: 'rgba(7,10,19,0.7)' }}>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                                          <span style={{ fontSize: '0.78rem', background: 'rgba(245,158,11,0.2)', color: '#F59E0B', padding: '3px 10px', borderRadius: 'var(--radius-full)', fontWeight: 800, border: '1px solid rgba(245,158,11,0.5)' }}>
+                                            ✍️ Q{index + 1}: Essay / Analytical Writing Task (AI Evaluated)
+                                          </span>
+                                          <button 
+                                            type="button" 
+                                            onClick={() => setTestModuleForm({ ...testModuleForm, testQuestions: testModuleForm.testQuestions.filter((_, qIdx) => qIdx !== index) })} 
+                                            style={{ color: '#EF4444', background: 'none', border: 0, cursor: 'pointer', fontSize: '0.8rem', fontWeight: 700 }}
+                                          >
+                                            Remove
+                                          </button>
+                                        </div>
+
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                                          <div>
+                                            <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, marginBottom: '4px', color: 'var(--text-muted)' }}>Essay / Writing Topic Prompt *</label>
+                                            <textarea
+                                              rows="3"
+                                              value={question.question || ''}
+                                              placeholder="Enter the essay prompt or analytical question for students..."
+                                              onChange={e => {
+                                                const questions = [...testModuleForm.testQuestions];
+                                                questions[index] = { ...questions[index], question: e.target.value };
+                                                setTestModuleForm({ ...testModuleForm, testQuestions: questions });
+                                              }}
+                                              style={{ width: '100%', padding: '8px 12px', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-sm)', fontSize: '0.85rem' }}
+                                            />
+                                          </div>
+
+                                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 140px', gap: '12px' }}>
+                                            <div>
+                                              <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, marginBottom: '4px', color: 'var(--text-muted)' }}>AI Evaluation Rubric / Criteria</label>
+                                              <input
+                                                type="text"
+                                                value={question.explanation || ''}
+                                                placeholder="e.g. Evaluated on structure, arguments, vocabulary..."
+                                                onChange={e => {
+                                                  const questions = [...testModuleForm.testQuestions];
+                                                  questions[index] = { ...questions[index], explanation: e.target.value };
+                                                  setTestModuleForm({ ...testModuleForm, testQuestions: questions });
+                                                }}
+                                                style={{ width: '100%', padding: '7px 10px', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-sm)', fontSize: '0.82rem' }}
+                                              />
+                                            </div>
+
+                                            <div>
+                                              <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, marginBottom: '4px', color: 'var(--text-muted)' }}>Max Marks</label>
+                                              <input
+                                                type="number"
+                                                min="1"
+                                                value={question.maxMarks || 10}
+                                                onChange={e => {
+                                                  const questions = [...testModuleForm.testQuestions];
+                                                  questions[index] = { ...questions[index], maxMarks: Number(e.target.value) || 10 };
+                                                  setTestModuleForm({ ...testModuleForm, testQuestions: questions });
+                                                }}
+                                                style={{ width: '100%', padding: '7px 10px', background: 'rgba(255,255,255,0.03)', color: 'var(--text-main)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-sm)', fontSize: '0.82rem', fontWeight: 700 }}
+                                              />
+                                            </div>
+                                          </div>
+                                        </div>
                                       </div>
+                                    );
+                                  }
 
-                                      {testModuleForm.testQuestions.length > 1 && (
+                                  return (
+                                    <div key={index} style={{ padding: '16px', marginTop: '12px', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)', background: 'rgba(7,10,19,0.7)' }}>
+                                      <div style={{ display: 'flex', gap: '8px', marginBottom: '8px', alignItems: 'center' }}>
+                                        <strong style={{ color: '#F59E0B' }}>Q{index + 1} (MCQ)</strong>
+                                        <input 
+                                          value={question.question || ''} 
+                                          placeholder="Question prompt" 
+                                          onChange={e => { const questions = [...testModuleForm.testQuestions]; questions[index] = { ...questions[index], question: e.target.value }; setTestModuleForm({ ...testModuleForm, testQuestions: questions }); }} 
+                                          style={{ flex: 1, padding: '7px 10px', background: 'rgba(7,10,19,.8)', color: 'var(--text-main)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-sm)' }} 
+                                        />
                                         <button 
                                           type="button" 
-                                          onClick={() => {
-                                            const updated = [...testModuleForm.testQuestions];
-                                            updated.splice(qIdx, 1);
-                                            setTestModuleForm({ ...testModuleForm, testQuestions: updated });
-                                          }}
-                                          style={{ background: 'none', border: 'none', color: '#EF4444', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 700, whiteSpace: 'nowrap' }}
+                                          onClick={() => setTestModuleForm({ ...testModuleForm, testQuestions: testModuleForm.testQuestions.filter((_, questionIndex) => questionIndex !== index) })} 
+                                          style={{ color: '#EF4444', background: 'none', border: 0, cursor: 'pointer', fontSize: '0.8rem', fontWeight: 700 }}
                                         >
-                                          Remove Question
+                                          Remove
                                         </button>
-                                      )}
-                                    </div>
-
-                                    {/* Question Text Prompt */}
-                                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, marginBottom: '4px', color: 'var(--text-muted)' }}>Question Prompt / Passage Text</label>
-                                    {qType === 'writing' ? (
-                                      <textarea
-                                        rows="3"
-                                        placeholder="Enter broad writing prompt or essay topic..."
-                                        value={q.question}
-                                        onChange={e => {
-                                          const updated = [...testModuleForm.testQuestions];
-                                          updated[qIdx].question = e.target.value;
-                                          setTestModuleForm({ ...testModuleForm, testQuestions: updated });
-                                        }}
-                                        style={{ width: '100%', boxSizing: 'border-box', padding: '8px', marginBottom: '8px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.8)', color: 'var(--text-main)', fontSize: '0.85rem' }}
-                                      ></textarea>
-                                    ) : (
-                                      <input 
-                                        type="text" placeholder="Enter question prompt..."
-                                        value={q.question}
-                                        onChange={e => {
-                                          const updated = [...testModuleForm.testQuestions];
-                                          updated[qIdx].question = e.target.value;
-                                          setTestModuleForm({ ...testModuleForm, testQuestions: updated });
-                                        }}
-                                        style={{ width: '100%', boxSizing: 'border-box', padding: '8px', marginBottom: '8px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.8)', color: 'var(--text-main)', fontSize: '0.85rem' }}
-                                      />
-                                    )}
-
-                                    {/* Type Specific Fields */}
-                                    {qType === 'mcq' && (
-                                      <div>
-                                        <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, marginBottom: '4px', color: 'var(--text-muted)' }}>MCQ Options &amp; Correct Answer</label>
-                                        <div className="test-question-mcq-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '8px', marginBottom: '10px' }}>
-                                          {(q.options || ['A', 'B', 'C', 'D']).map((opt, optIdx) => (
-                                            <input 
-                                              key={optIdx}
-                                              type="text"
-                                              value={opt}
-                                              onChange={e => {
-                                                const updated = [...testModuleForm.testQuestions];
-                                                updated[qIdx].options[optIdx] = e.target.value;
-                                                setTestModuleForm({ ...testModuleForm, testQuestions: updated });
-                                              }}
-                                              style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.8)', color: 'var(--text-main)', fontSize: '0.82rem' }}
-                                            />
-                                          ))}
-                                        </div>
-                                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                                          <label style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600, whiteSpace: 'nowrap' }}>Correct Answer Option:</label>
-                                          <select 
-                                            value={q.correctIndex || 0}
-                                            onChange={e => {
-                                              const updated = [...testModuleForm.testQuestions];
-                                              updated[qIdx].correctIndex = Number(e.target.value);
-                                              setTestModuleForm({ ...testModuleForm, testQuestions: updated });
-                                            }}
-                                            style={{ flex: 1, minWidth: '130px', padding: '6px 10px', borderRadius: 'var(--radius-sm)', background: 'rgba(7,10,19,0.9)', color: 'var(--text-main)', fontSize: '0.82rem', fontWeight: 700 }}
-                                          >
-                                            <option value={0}>Option 1 (A)</option>
-                                            <option value={1}>Option 2 (B)</option>
-                                            <option value={2}>Option 3 (C)</option>
-                                            <option value={3}>Option 4 (D)</option>
-                                          </select>
-                                        </div>
                                       </div>
-                                    )}
-
-                                    {qType === 'true_false' && (
-                                      <div style={{ display: 'flex', gap: '12px', alignItems: 'center', margin: '8px 0' }}>
-                                        <label style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Correct Statement Value:</label>
-                                        <select 
-                                          value={q.correctIndex || 0}
-                                          onChange={e => {
-                                            const updated = [...testModuleForm.testQuestions];
-                                            updated[qIdx].correctIndex = Number(e.target.value);
-                                            setTestModuleForm({ ...testModuleForm, testQuestions: updated });
-                                          }}
-                                          style={{ padding: '4px 8px', borderRadius: 'var(--radius-sm)', background: 'rgba(7,10,19,0.9)', color: 'var(--text-main)', fontSize: '0.8rem' }}
-                                        >
-                                          <option value={0}>True</option>
-                                          <option value={1}>False</option>
-                                          <option value={2}>Not Given</option>
-                                        </select>
-                                      </div>
-                                    )}
-
-                                    {qType === 'fill_in_the_blank' && (
-                                      <div style={{ margin: '8px 0' }}>
-                                        <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, marginBottom: '4px', color: 'var(--text-muted)' }}>Exact Correct Answer Keyword *</label>
-                                        <input 
-                                          type="text" placeholder="e.g. evaporation"
-                                          value={q.correctAnswerText || ''}
-                                          onChange={e => {
-                                            const updated = [...testModuleForm.testQuestions];
-                                            updated[qIdx].correctAnswerText = e.target.value;
-                                            setTestModuleForm({ ...testModuleForm, testQuestions: updated });
-                                          }}
-                                          style={{ width: '100%', padding: '6px 10px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.8)', color: 'var(--text-main)', fontSize: '0.82rem' }}
-                                        />
-                                      </div>
-                                    )}
-
-                                    {qType === 'writing' && (
-                                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', margin: '8px 0' }}>
-                                        <div>
-                                          <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, marginBottom: '4px', color: 'var(--text-muted)' }}>Model Answer Outline / Reference Points</label>
-                                          <textarea 
-                                            rows="2" placeholder="Key points student should cover in their essay response..."
-                                            value={q.correctAnswerText || ''}
-                                            onChange={e => {
-                                              const updated = [...testModuleForm.testQuestions];
-                                              updated[qIdx].correctAnswerText = e.target.value;
-                                              setTestModuleForm({ ...testModuleForm, testQuestions: updated });
-                                            }}
-                                            style={{ width: '100%', padding: '6px 10px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.8)', color: 'var(--text-main)', fontSize: '0.82rem' }}
-                                          ></textarea>
-                                        </div>
-
-                                        <div>
-                                          <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, marginBottom: '4px', color: 'var(--text-muted)' }}>AI Evaluation Rubric &amp; Scoring Criteria</label>
+                                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
+                                        {(question.options || ['', '', '', '']).map((option, optionIndex) => (
                                           <input 
-                                            type="text" placeholder="e.g. Graded on Task Achievement, Coherence, Grammar range, and Vocabulary."
-                                            value={q.explanation || ''}
-                                            onChange={e => {
-                                              const updated = [...testModuleForm.testQuestions];
-                                              updated[qIdx].explanation = e.target.value;
-                                              setTestModuleForm({ ...testModuleForm, testQuestions: updated });
-                                            }}
-                                            style={{ width: '100%', padding: '6px 10px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.8)', color: 'var(--text-main)', fontSize: '0.82rem' }}
+                                            key={optionIndex} 
+                                            value={option} 
+                                            placeholder={`Option ${optionIndex + 1}`} 
+                                            onChange={e => { 
+                                              const questions = [...testModuleForm.testQuestions]; 
+                                              const options = [...(questions[index].options || ['', '', '', ''])]; 
+                                              options[optionIndex] = e.target.value; 
+                                              questions[index] = { ...questions[index], options }; 
+                                              setTestModuleForm({ ...testModuleForm, testQuestions: questions }); 
+                                            }} 
+                                            style={{ padding: '7px 10px', background: 'rgba(7,10,19,.8)', color: 'var(--text-main)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-sm)' }} 
                                           />
-                                        </div>
+                                        ))}
                                       </div>
-                                    )}
+                                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '9px' }}>
+                                        <label style={{ fontSize: '.78rem', color: 'var(--text-muted)' }}>
+                                          Correct option:
+                                          <select 
+                                            value={question.correctIndex || 0} 
+                                            onChange={e => { 
+                                              const questions = [...testModuleForm.testQuestions]; 
+                                              questions[index] = { ...questions[index], correctIndex: Number(e.target.value) }; 
+                                              setTestModuleForm({ ...testModuleForm, testQuestions: questions }); 
+                                            }} 
+                                            style={{ marginLeft: '8px', padding: '4px 8px', background: 'rgba(7,10,19,.8)', color: 'var(--text-main)', borderRadius: 'var(--radius-sm)' }}
+                                          >
+                                            {(question.options || []).map((_, optionIndex) => <option key={optionIndex} value={optionIndex}>Option {optionIndex + 1}</option>)}
+                                          </select>
+                                        </label>
 
-                                    <div style={{ marginTop: '8px' }}>
-                                      <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, marginBottom: '2px', color: 'var(--text-muted)' }}>Question Explanation / Hint</label>
-                                      <input 
-                                        type="text" placeholder="Explanation for student review report..."
-                                        value={q.explanation || ''}
-                                        onChange={e => {
-                                          const updated = [...testModuleForm.testQuestions];
-                                          updated[qIdx].explanation = e.target.value;
-                                          setTestModuleForm({ ...testModuleForm, testQuestions: updated });
-                                        }}
-                                        style={{ width: '100%', padding: '6px 10px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'rgba(7,10,19,0.8)', color: 'var(--text-main)', fontSize: '0.78rem' }}
-                                      />
+                                        <label style={{ fontSize: '.78rem', color: 'var(--text-muted)' }}>
+                                          Marks:
+                                          <input
+                                            type="number"
+                                            min="1"
+                                            value={question.maxMarks || 1}
+                                            onChange={e => {
+                                              const questions = [...testModuleForm.testQuestions];
+                                              questions[index] = { ...questions[index], maxMarks: Number(e.target.value) || 1 };
+                                              setTestModuleForm({ ...testModuleForm, testQuestions: questions });
+                                            }}
+                                            style={{ width: '60px', marginLeft: '6px', padding: '4px 6px', background: 'rgba(7,10,19,.8)', color: 'var(--text-main)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-sm)', textAlign: 'center' }}
+                                          />
+                                        </label>
+                                      </div>
                                     </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
+                                  );
+                                })}
+                              </div>
+                            )}
 
-                            <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end', marginTop: '12px' }}>
+                            <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end', marginTop: '20px' }}>
                               <button type="button" onClick={() => setIsTestModalOpen(false)} className="btn btn-secondary" style={{ padding: '10px 20px' }}>
                                 Cancel
                               </button>
@@ -5202,25 +5641,30 @@ const Dashboard = () => {
                               </span>
                             </div>
 
+                            <button type="button" onClick={() => handleToggleFreeTest(t)} className="btn btn-secondary" style={{ width: '100%', padding: '7px', marginBottom: '12px', fontSize: '0.78rem', color: t.isActive === false ? '#EF4444' : 'var(--secondary-color)' }}>
+                              <Power size={14} /> {t.isActive === false ? 'Inactive on public page' : 'Active on public page'}
+                            </button>
+
                             <h4 style={{ fontSize: '1.25rem', fontWeight: 800, marginBottom: '8px' }}>{t.title}</h4>
                             <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '16px', lineHeight: 1.5 }}>
                               {t.description}
                             </p>
 
                             <div style={{ fontSize: '0.78rem', color: 'var(--text-light)', marginBottom: '12px' }}>
-                              Contains <strong>{(t.testQuestions && t.testQuestions.length > 0) ? t.testQuestions.length : defaultIeltsQuestions.length} Questions</strong>
+                              Contains <strong>{(t.questions && t.questions.length > 0) ? t.questions.length : 0} Questions</strong>
                             </div>
                           </div>
 
                           <div style={{ display: 'flex', gap: '10px', marginTop: '16px' }}>
                             <button 
                               onClick={() => {
-                                const initialQuestions = (t.testQuestions && t.testQuestions.length > 0)
-                                  ? t.testQuestions
-                                  : defaultIeltsQuestions;
+                                const initialQuestions = (t.questions && t.questions.length > 0)
+                                  ? t.questions
+                                  : defaultIeltsQuestions.map(question => ({ ...question, section: t.kind === 'admission' ? 'general' : question.section, questionType: t.kind === 'admission' ? 'mcq' : question.questionType, maxMarks: t.kind === 'admission' ? 1 : question.maxMarks }));
 
                                 setEditingTestId(t._id);
                                 setTestModuleForm({
+                                  kind: t.kind,
                                   title: t.title,
                                   description: t.description,
                                   cooldownDays: t.cooldownDays !== undefined ? t.cooldownDays : 10,
@@ -5228,6 +5672,9 @@ const Dashboard = () => {
                                   passThresholdPercent: t.passThresholdPercent || 50,
                                   syllabusInput: (t.syllabus || []).join('\n'),
                                   featuresInput: (t.features || []).join('\n'),
+                                  listeningAudioUrl: t.listeningAudioUrl || '',
+                                  readingPassage: t.readingPassage || '',
+                                  speakingPrompt: t.speakingPrompt || '',
                                   testQuestions: JSON.parse(JSON.stringify(initialQuestions))
                                 });
                                 setTestModuleMsg(`Editing Evaluation Test: ${t.title}`);
@@ -5238,7 +5685,7 @@ const Dashboard = () => {
                               <Edit size={14} /> Edit Test Info & Questions
                             </button>
                             <button 
-                              onClick={() => handleDeleteCourse(t._id)} 
+                              onClick={() => handleDeleteFreeTest(t.kind)} 
                               style={{ padding: '8px 12px', background: 'rgba(239, 68, 68, 0.1)', color: '#EF4444', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: 'var(--radius-sm)', cursor: 'pointer' }}
                               title="Delete Test Module"
                             >

@@ -1,9 +1,10 @@
 const Course = require('../models/Course');
 const TestAttempt = require('../models/TestAttempt');
+const FreeTest = require('../models/FreeTest');
 
 
-const GROQ_API_KEY = process.env.GROQ_API_KEY || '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';
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY || 'AQ.Ab8RN6I9Sdx_-padDCwc62VHGl-fQd2sp7mZbTo8pBvMLxL4qQ';
+const GROQ_API_KEY = process.env.GROQ_API_KEY;
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 
 // Helper to query GROQ / Gemini AI APIs
 const callAIModel = async (promptText) => {
@@ -123,211 +124,299 @@ const extractJsonFromText = (text) => {
 };
 
 
+// Extract YouTube video ID from various link formats
+const extractYouTubeVideoId = (url) => {
+  if (!url) return null;
+  const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/;
+  const match = String(url).match(regExp);
+  return (match && match[2].length === 11) ? match[2] : null;
+};
+
+// Fetch auto-generated or manual captions from YouTube video URL
+const fetchYouTubeTranscript = async (youtubeUrl) => {
+  try {
+    const videoId = extractYouTubeVideoId(youtubeUrl);
+    if (!videoId) return null;
+
+    console.log(`[YouTube Fetcher] Extracting transcript for Video ID: ${videoId}`);
+    const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
+    const res = await fetch(watchUrl, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        'Accept-Language': 'en-US,en;q=0.9'
+      }
+    });
+
+    if (!res.ok) return null;
+    const html = await res.text();
+
+    const captionTracksMatch = html.match(/"captionTracks":\s*(\[.*?\])/);
+    if (!captionTracksMatch) {
+      console.warn(`[YouTube Fetcher] No caption tracks found in page for video ${videoId}`);
+      return null;
+    }
+
+    const captionTracks = JSON.parse(captionTracksMatch[1]);
+    if (!captionTracks || captionTracks.length === 0) return null;
+
+    const englishTrack = captionTracks.find(t => t.languageCode === 'en' || (t.vssId && t.vssId.includes('.en'))) || captionTracks[0];
+    if (!englishTrack || !englishTrack.baseUrl) return null;
+
+    const jsonRes = await fetch(englishTrack.baseUrl + '&fmt=json3');
+    if (jsonRes.ok) {
+      const captionData = await jsonRes.json();
+      if (captionData.events) {
+        const text = captionData.events
+          .filter(e => e.segs)
+          .map(e => e.segs.map(s => s.utf8).join(' '))
+          .join(' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (text.length > 50) {
+          console.log(`[YouTube Fetcher] Successfully extracted ${text.length} chars of JSON transcript for ${videoId}`);
+          return text;
+        }
+      }
+    }
+
+    const xmlRes = await fetch(englishTrack.baseUrl);
+    if (xmlRes.ok) {
+      const xmlText = await xmlRes.text();
+      const cleanText = xmlText
+        .replace(/<text[^>]*>/g, ' ')
+        .replace(/<\/text>/g, ' ')
+        .replace(/<[^>]+>/g, '')
+        .replace(/&amp;/g, '&')
+        .replace(/&#39;/g, "'")
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (cleanText.length > 50) {
+        console.log(`[YouTube Fetcher] Successfully extracted ${cleanText.length} chars of XML transcript for ${videoId}`);
+        return cleanText;
+      }
+    }
+  } catch (err) {
+    console.warn('[YouTube Fetcher] Failed to extract transcript:', err.message);
+  }
+  return null;
+};
+
 // @desc    Generate Questions using Gemini AI
 // @route   POST /api/ai/generate-questions
 // @access  Private (Teacher/Admin)
 const generateQuestionsWithAI = async (req, res) => {
   try {
-    const { promptInput, testTitle, category, numQuestions } = req.body;
+    const { promptInput, testTitle, category, numQuestions, moduleType, listeningAudioUrl } = req.body;
 
-    const count = numQuestions || 6;
-    const titleContext = testTitle || 'Diagnostic Placement Evaluation Test';
+    const titleContext = testTitle || 'Pre-IELTS Diagnostic Placement Evaluation Test';
+    const targetModule = (moduleType || 'full_test').toLowerCase();
 
-    const systemPrompt = `You are an expert academic curriculum designer and test creation AI for Nova Education.
-Your task is to generate a comprehensive diagnostic test consisting of exactly ${count} high-quality questions based on the following instructions:
+    let systemPrompt = '';
+
+    if (targetModule === 'listening') {
+      let youtubeTranscript = null;
+
+      if (listeningAudioUrl) {
+        youtubeTranscript = await fetchYouTubeTranscript(listeningAudioUrl);
+      }
+
+      let listeningSourceText = '';
+      if (youtubeTranscript) {
+        listeningSourceText = `EXACT AUDIO TRANSCRIPT EXTRACTED FROM YOUTUBE VIDEO (${listeningAudioUrl}):\n"${youtubeTranscript}"\n\nAdditional Admin Audio Notes: "${promptInput || ''}"`;
+      } else if (listeningAudioUrl) {
+        listeningSourceText = `YouTube Video Link: ${listeningAudioUrl}\nAdmin Notes: "${promptInput || 'Academic lecture/orientation audio track'}"\n(Captions unavailable on video; generate 10 listening questions based on this academic topic)`;
+      } else {
+        listeningSourceText = `ADMIN CONTEXT / TRANSCRIPT / TOPIC: "${promptInput || 'Academic seminar registration and campus orientation audio track'}"`;
+      }
+
+      systemPrompt = `You are an official IELTS Listening Examiner.
+Your task is to generate EXACTLY 10 IELTS Listening Questions based strictly on the following video transcript/audio context.
+
+${listeningSourceText}
+
+JSON RESPONSE SCHEMA:
+{
+  "questions": [
+    {
+      "section": "listening",
+      "questionType": "mcq", // or fill_in_the_blank or direct_question
+      "question": "Question text...",
+      "options": ["A) Option 1", "B) Option 2", "C) Option 3", "D) Option 4"], // empty array for fill_in_the_blank/direct_question
+      "correctIndex": 0,
+      "correctAnswerText": "", // required for fill_in_the_blank & direct_question
+      "explanation": "Brief explanation referring to what was spoken in the audio transcript...",
+      "maxMarks": 1
+    }
+  ]
+}
+Generate a balanced set of 10 listening questions (4 MCQs, 3 Fill in the Blank, 3 Direct Short Answer Questions) based on the spoken details in the transcript.`;
+    } else if (targetModule === 'reading') {
+      systemPrompt = `You are an official IELTS Reading Examiner.
+Your task is to generate a full IELTS Reading Passage (3 paragraphs: Paragraph A, Paragraph B, Paragraph C) AND EXACTLY 10 IELTS Reading Questions.
+
+TOPIC / PROMPT: "${promptInput || 'The Rise of Renewable Energy Technologies'}"
+
+JSON RESPONSE SCHEMA:
+{
+  "readingPassage": "Passage Title\\n\\n[Paragraph A] ...\\n\\n[Paragraph B] ...\\n\\n[Paragraph C] ...",
+  "questions": [
+    {
+      "section": "reading",
+      "questionType": "true_false", // or fill_in_the_blank or direct_question or list_of_headings
+      "question": "Question or statement text...",
+      "options": ["True", "False", "Not Given"], // or heading options
+      "correctIndex": 0,
+      "correctAnswerText": "",
+      "explanation": "Explanation referring to paragraph...",
+      "maxMarks": 1
+    }
+  ]
+}
+Generate a comprehensive set of 10 reading questions (3 True/False/Not Given, 3 Fill in the Blank, 2 Direct Short Answer Questions, 2 List of Headings).`;
+    } else if (targetModule === 'writing') {
+      systemPrompt = `You are an official IELTS Writing Examiner.
+Your task is to generate 1 high-quality IELTS Task 2 Essay Prompt with model outline and evaluation criteria.
+
+TOPIC / PROMPT: "${promptInput || 'Online education vs traditional classroom learning'}"
+
+JSON RESPONSE SCHEMA:
+{
+  "questions": [
+    {
+      "section": "writing",
+      "questionType": "writing",
+      "question": "IELTS Task 2 Essay Prompt: '...' (Write at least 150 words)",
+      "options": [],
+      "correctIndex": 0,
+      "correctAnswerText": "Model Answer Outline...",
+      "explanation": "Evaluated by AI on Task Achievement, Coherence & Cohesion, Lexical Resource, and Grammatical Accuracy.",
+      "maxMarks": 10
+    }
+  ]
+}`;
+    } else if (targetModule === 'speaking') {
+      systemPrompt = `You are an official IELTS Speaking Examiner.
+Your task is to generate 1 IELTS Speaking Part 2 Cue Card Topic Prompt for a 1-minute candidate speech.
+
+TOPIC / PROMPT: "${promptInput || 'Describe a decision you made that significantly impacted your life'}"
+
+JSON RESPONSE SCHEMA:
+{
+  "speakingPrompt": "IELTS Speaking Part 2 Cue Card Task:\\n\\nDescribe...\\n\\nYou should talk about:\\n• Point 1\\n• Point 2\\n• Point 3\\n• And explain why...",
+  "questions": [
+    {
+      "section": "speaking",
+      "questionType": "speaking",
+      "question": "1-Minute IELTS Speaking Cue Card Response: Speak on the cue card topic instructions for 60 seconds.",
+      "options": [],
+      "correctIndex": 0,
+      "correctAnswerText": "",
+      "explanation": "Evaluated by AI on Fluency, Coherence, Vocabulary Range, and Grammatical Accuracy.",
+      "maxMarks": 10
+    }
+  ]
+}`;
+    } else {
+      // Full test default
+      systemPrompt = `You are an expert official IELTS examiner for Nova Education.
+Generate a 4-module IELTS diagnostic test:
+1. Listening: 10 questions (MCQ, Fill in blank, Direct Qs)
+2. Reading: Passage + 10 questions (True/False/Not Given, Fill in blank, Direct Qs, List of Headings)
+3. Writing: 1 Essay Prompt
+4. Speaking: 1 Cue Card Topic Prompt
 
 TEST CONTEXT: ${titleContext}
-CATEGORY: ${category || 'General Academic & Admission'}
-ADMIN INSTRUCTION PROMPT: "${promptInput || 'Create a diagnostic test with proper formatting: MCQs, True/False/Not Given, Fill in the blanks, and 1 broad essay writing prompt.'}"
+ADMIN PROMPT: "${promptInput || 'Create a full IELTS diagnostic test'}"
 
-REQUIREMENTS FOR QUESTIONS:
-1. Provide a mix of question types as requested in the prompt:
-   - "mcq": Multiple Choice Question with 4 options (A, B, C, D)
-   - "true_false": True / False / Not Given statement
-   - "fill_in_the_blank": Fill in the blank question with exact keyword answer
-   - "writing": Broad writing / essay task prompt with model answer outline and grading rubric.
-2. Return ONLY a valid JSON array of question objects (NO markdown wrappers, NO extra commentary).
+JSON RESPONSE SCHEMA:
+{
+  "listeningAudioUrl": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+  "readingPassage": "Full passage text...",
+  "speakingPrompt": "Cue card prompt...",
+  "questions": [ ... ]
+}`;
+    }
 
-JSON ARRAY SCHEMA FORMAT:
-[
-  {
-    "questionType": "mcq",
-    "question": "Question text here...",
-    "options": ["A) Option 1", "B) Option 2", "C) Option 3", "D) Option 4"],
-    "correctIndex": 1,
-    "correctAnswerText": "",
-    "explanation": "Detailed step-by-step explanation of why this option is correct.",
-    "maxMarks": 1
-  },
-  {
-    "questionType": "true_false",
-    "question": "Statement to verify...",
-    "options": ["True", "False", "Not Given"],
-    "correctIndex": 0,
-    "correctAnswerText": "",
-    "explanation": "Contextual explanation based on passage logic.",
-    "maxMarks": 1
-  },
-  {
-    "questionType": "fill_in_the_blank",
-    "question": "The process of converting liquid to vapor is called _____.",
-    "options": [],
-    "correctIndex": 0,
-    "correctAnswerText": "evaporation",
-    "explanation": "Evaporation is the phase change from liquid to gas.",
-    "maxMarks": 1
-  },
-  {
-    "questionType": "writing",
-    "question": "Writing Task: Some people believe university education should be free for everyone. To what extent do you agree or disagree? Write at least 150 words.",
-    "options": [],
-    "correctIndex": 0,
-    "correctAnswerText": "Model Outline: Introduction with clear thesis, Body 1 on equal opportunity, Body 2 on economic burden, Conclusion.",
-    "explanation": "Graded on Task Achievement (2.5), Coherence (2.5), Lexical Resource (2.5), and Grammatical Accuracy (2.5).",
-    "maxMarks": 10
-  }
-]`;
-
-    let generatedQuestions = null;
+    let aiData = null;
 
     try {
       const aiResponseText = await callAIModel(systemPrompt);
-      generatedQuestions = extractJsonFromText(aiResponseText);
+      aiData = extractJsonFromText(aiResponseText);
     } catch (apiErr) {
-      console.warn('AI model API call error, falling back to smart dynamic generator:', apiErr.message);
+      console.warn(`AI model API call error for module ${targetModule}, falling back to dynamic generator:`, apiErr.message);
     }
 
-    // Fallback dynamic generator if API call or JSON extraction failed or returned fewer questions than requested
-    if (!generatedQuestions || !Array.isArray(generatedQuestions) || generatedQuestions.length < count) {
-      const isIelts = (promptInput + ' ' + titleContext).toLowerCase().includes('ielts');
+    let generatedQuestions = aiData?.questions || (Array.isArray(aiData) ? aiData : null);
+    let aiListeningAudioUrl = aiData?.listeningAudioUrl || listeningAudioUrl || '';
+    let readingPassage = aiData?.readingPassage || '';
+    let speakingPrompt = aiData?.speakingPrompt || '';
 
-      const ieltsBase = [
-        {
-          questionType: 'mcq',
-          question: "Select the sentence with correct subject-verb agreement for academic writing:",
-          options: [
-            "A) Neither the tutor nor the students was ready for the mock exam.",
-            "B) Neither the tutor nor the students were ready for the mock exam.",
-            "C) Neither the tutor nor the students is ready for the mock exam.",
-            "D) Neither the tutor nor the students has been ready."
-          ],
-          correctIndex: 1,
-          correctAnswerText: "",
-          explanation: "When subjects are joined by 'neither... nor...', the verb agrees with the subject closest to it ('students' -> 'were').",
-          maxMarks: 1
-        },
-        {
-          questionType: 'true_false',
-          question: "Statement: According to IELTS Reading conventions, if a passage implies an idea but does not explicitly state it, the answer is 'False'.",
-          options: ["True", "False", "Not Given"],
-          correctIndex: 1,
-          correctAnswerText: "",
-          explanation: "If information is contradicted it is False; if it is not explicitly stated or logically verifiable, it is 'Not Given'.",
-          maxMarks: 1
-        },
-        {
-          questionType: 'fill_in_the_blank',
-          question: "Choose the exact academic vocabulary word: 'The researcher presented empirical data to _____ her hypothesis.'",
-          options: [],
+    // Module-specific fallbacks if AI API call failed
+    if (!generatedQuestions || !Array.isArray(generatedQuestions) || generatedQuestions.length === 0) {
+      if (targetModule === 'listening') {
+        generatedQuestions = Array.from({ length: 10 }, (_, i) => ({
+          section: 'listening',
+          questionType: i % 3 === 0 ? 'mcq' : i % 3 === 1 ? 'fill_in_the_blank' : 'direct_question',
+          question: i % 3 === 0 
+            ? `Listening Q${i + 1}: What is the primary topic discussed by the speaker?`
+            : i % 3 === 1
+              ? `Listening Q${i + 1}: Fill in the missing word: The seminar starts at _____ AM.`
+              : `Listening Q${i + 1}: What venue was confirmed for the workshop?`,
+          options: i % 3 === 0 ? ['A) Main Auditorium', 'B) Science Lab', 'C) Library Annex', 'D) Student Lounge'] : [],
           correctIndex: 0,
-          correctAnswerText: "substantiate",
-          explanation: "'Substantiate' means to provide evidence to support or prove the truth of a claim.",
+          correctAnswerText: i % 3 === 1 ? '9:00' : 'Main Auditorium',
+          explanation: 'Referenced from listening audio track timestamp.',
           maxMarks: 1
-        },
-        {
-          questionType: 'mcq',
-          question: "In IELTS Listening, if a speaker says 'We scheduled the seminar for Tuesday, but let's push it to Friday', what is the final confirmed day?",
-          options: ["A) Tuesday", "B) Wednesday", "C) Friday", "D) Saturday"],
-          correctIndex: 2,
-          correctAnswerText: "",
-          explanation: "The speaker mentions Tuesday as a distractor and explicitly confirms Friday as the final day.",
-          maxMarks: 1
-        },
-        {
-          questionType: 'fill_in_the_blank',
-          question: "Fill in the correct connector: 'The candidate performed well in Speaking; _____, her Writing score required improvement.'",
-          options: [],
-          correctIndex: 0,
-          correctAnswerText: "however",
-          explanation: "'However' is the appropriate conjunctive adverb to signal contrast between speaking and writing scores.",
-          maxMarks: 1
-        },
-        {
+        }));
+      } else if (targetModule === 'reading') {
+        readingPassage = `The Rise of Renewable Energy Technologies\n\n[Paragraph A] Over the past two decades, global energy consumption has shifted dramatically toward renewable energy systems. Solar photovoltaic panels and offshore wind turbines have become cost-competitive with traditional fossil fuels. Modern power grids now integrate artificial intelligence algorithms to balance unpredictable weather conditions with consumer electricity demand.\n\n[Paragraph B] Despite these technological breakthroughs, energy storage remains a major hurdle. Standard lithium-ion batteries suffer from raw material scarcity and limited lifespans. Scientists are currently testing novel sodium-ion and solid-state battery chemistry to achieve long-duration storage without high environmental risks.\n\n[Paragraph C] Policy frameworks also play a vital role in accelerating the clean energy transition. Government subsidies, carbon offset credits, and strict emission caps incentivize corporate investments. However, economists warn that sudden subsidy withdrawals may trigger market volatility across emerging economies.`;
+        
+        generatedQuestions = [
+          { section: 'reading', questionType: 'true_false', question: "1. According to Paragraph A, solar panels have become cost-competitive with fossil fuels.", options: ["True", "False", "Not Given"], correctIndex: 0, correctAnswerText: "", explanation: "Paragraph A explicitly confirms cost competitiveness.", maxMarks: 1 },
+          { section: 'reading', questionType: 'true_false', question: "2. According to Paragraph A, fossil fuels will be completely banned by 2030.", options: ["True", "False", "Not Given"], correctIndex: 2, correctAnswerText: "", explanation: "Not mentioned in the text.", maxMarks: 1 },
+          { section: 'reading', questionType: 'true_false', question: "3. Paragraph B states that sodium-ion batteries are already widely sold in supermarket stores.", options: ["True", "False", "Not Given"], correctIndex: 1, correctAnswerText: "", explanation: "Paragraph B states scientists are currently testing them.", maxMarks: 1 },
+          { section: 'reading', questionType: 'fill_in_the_blank', question: "4. According to Paragraph B, scientists are developing _____ battery chemistry to replace lithium-ion.", options: [], correctIndex: 0, correctAnswerText: "sodium-ion", explanation: "Paragraph B explicitly mentions sodium-ion battery chemistry.", maxMarks: 1 },
+          { section: 'reading', questionType: 'fill_in_the_blank', question: "5. According to Paragraph A, power grids now use _____ algorithms to balance energy demand.", options: [], correctIndex: 0, correctAnswerText: "artificial intelligence", explanation: "Paragraph A mentions artificial intelligence algorithms.", maxMarks: 1 },
+          { section: 'reading', questionType: 'fill_in_the_blank', question: "6. According to Paragraph C, economists warn that sudden subsidy _____ may trigger market volatility.", options: [], correctIndex: 0, correctAnswerText: "withdrawals", explanation: "Paragraph C states subsidy withdrawals trigger volatility.", maxMarks: 1 },
+          { section: 'reading', questionType: 'direct_question', question: "7. What main factor makes energy storage a technical hurdle according to Paragraph B?", options: [], correctIndex: 0, correctAnswerText: "raw material scarcity", explanation: "Paragraph B states raw material scarcity and limited lifespans.", maxMarks: 1 },
+          { section: 'reading', questionType: 'direct_question', question: "8. What policy mechanism incentivizes corporate investment according to Paragraph C?", options: [], correctIndex: 0, correctAnswerText: "government subsidies", explanation: "Paragraph C lists government subsidies and carbon offset credits.", maxMarks: 1 },
+          { section: 'reading', questionType: 'list_of_headings', question: "9. Select the most suitable heading for Paragraph B:", options: ["i. Weather Challenges", "ii. Energy Storage Hurdles & Battery Innovations", "iii. Taxation Policy", "iv. Fossil Fuel History"], correctIndex: 1, correctAnswerText: "", explanation: "Paragraph B focuses on battery hurdles and sodium-ion innovations.", maxMarks: 1 },
+          { section: 'reading', questionType: 'list_of_headings', question: "10. Select the most suitable heading for Paragraph C:", options: ["i. Government Policy & Financial Incentives", "ii. Battery Scarcity", "iii. Solar Panel Cost Drop", "iv. AI Algorithm Grid Integration"], correctIndex: 0, correctAnswerText: "", explanation: "Paragraph C discusses policy frameworks and subsidies.", maxMarks: 1 }
+        ];
+      } else if (targetModule === 'writing') {
+        generatedQuestions = [{
+          section: 'writing',
           questionType: 'writing',
-          question: "IELTS Writing Task 2 Diagnostic Prompt: 'Some people argue that online learning is more effective than traditional classroom education, while others disagree. Discuss both views and give your opinion.' (Write at least 150 words)",
+          question: "IELTS Writing Task 2 Essay Prompt: 'Some people believe that online learning is more effective than traditional classroom education, while others disagree. Discuss both views and give your opinion.' (Write at least 150 words)",
           options: [],
           correctIndex: 0,
-          correctAnswerText: "Model Outline: Paraphrase prompt, present both perspectives (flexibility vs face-to-face interaction), state clear personal stance, and conclude.",
-          explanation: "Evaluated by AI on Task Achievement, Coherence & Cohesion, Lexical Resource, and Grammatical Range.",
+          correctAnswerText: "Model Outline: Introduction, Body 1 on online flexibility, Body 2 on classroom interaction, Conclusion with opinion.",
+          explanation: "Evaluated by AI on Task Achievement, Coherence & Cohesion, Lexical Resource, and Grammatical Accuracy.",
           maxMarks: 10
-        }
-      ];
-
-      const varsityBase = [
-        {
-          questionType: 'mcq',
-          question: "If 4x - 5 = 19, what is the value of 2x + 3?",
-          options: ["A) 15", "B) 12", "C) 17", "D) 19"],
-          correctIndex: 0,
-          correctAnswerText: "",
-          explanation: "Solving 4x - 5 = 19 gives 4x = 24 => x = 6. Then 2(6) + 3 = 15.",
-          maxMarks: 1
-        },
-        {
-          questionType: 'true_false',
-          question: "Statement: In private university admission tests, a negative marking penalty applies to unanswered questions.",
-          options: ["True", "False", "Not Given"],
-          correctIndex: 1,
-          correctAnswerText: "",
-          explanation: "Unanswered questions receive 0 marks without negative deduction penalty.",
-          maxMarks: 1
-        },
-        {
-          questionType: 'fill_in_the_blank',
-          question: "Identify the antonym of 'PRAGMATIC' in academic English: _____.",
+        }];
+      } else if (targetModule === 'speaking') {
+        speakingPrompt = `IELTS Speaking Part 2 Cue Card Task:\n\nDescribe a decision you made that significantly impacted your life.\n\nYou should talk about:\n• What the decision was\n• When and where you made it\n• Who helped you make this choice\n• And explain why this decision was so important to you.\n\n(Instructions: Click 'Start Speaking Test' and speak into your microphone for 1 minute).`;
+        
+        generatedQuestions = [{
+          section: 'speaking',
+          questionType: 'speaking',
+          question: "1-Minute IELTS Speaking Cue Card Response: Speak on the cue card topic instructions for 60 seconds.",
           options: [],
           correctIndex: 0,
-          correctAnswerText: "theoretical",
-          explanation: "'Pragmatic' means practical and realistic, so its direct antonym is 'theoretical' or 'idealistic'.",
-          maxMarks: 1
-        },
-        {
-          questionType: 'mcq',
-          question: "If A is taller than B, and B is taller than C, which statement MUST be true?",
-          options: ["A) C is taller than A", "B) A is taller than C", "C) B is the tallest", "D) A and C are equal height"],
-          correctIndex: 1,
           correctAnswerText: "",
-          explanation: "Transitive property: A > B and B > C implies A > C.",
-          maxMarks: 1
-        },
-        {
-          questionType: 'writing',
-          question: "University Admission Analytical Writing Prompt: 'Explain why you wish to pursue your chosen academic degree and how your leadership skills will contribute to campus life.' (Write at least 100 words)",
-          options: [],
-          correctIndex: 0,
-          correctAnswerText: "Structure: Statement of academic goal, background preparation, leadership example, university contribution.",
-          explanation: "Evaluated on clarity of purpose, vocabulary, structure, and persuasive impact.",
+          explanation: "Evaluated by AI on Fluency, Coherence, Vocabulary Range, and Grammatical Accuracy.",
           maxMarks: 10
-        }
-      ];
-
-      const pool = isIelts ? ieltsBase : varsityBase;
-      const resultPool = (generatedQuestions && generatedQuestions.length > 0) ? generatedQuestions : [];
-
-      while (resultPool.length < count) {
-        const item = pool[resultPool.length % pool.length];
-        const setNum = Math.floor(resultPool.length / pool.length) + 1;
-        resultPool.push({
-          ...item,
-          question: setNum > 1 ? `${item.question} (Variant Q${resultPool.length + 1})` : item.question
-        });
+        }];
       }
-      generatedQuestions = resultPool.slice(0, count);
     }
 
     res.json({
       success: true,
-      message: `Successfully generated ${generatedQuestions.length} diagnostic test questions!`,
+      message: `Successfully generated ${targetModule.toUpperCase()} content!`,
+      moduleType: targetModule,
+      listeningAudioUrl: aiListeningAudioUrl || listeningAudioUrl || '',
+      readingPassage,
+      speakingPrompt,
       questions: generatedQuestions
     });
 
@@ -335,6 +424,45 @@ JSON ARRAY SCHEMA FORMAT:
     console.error('Error generating questions with AI:', error);
     res.status(500).json({ message: error.message || 'Server error generating questions' });
   }
+};
+
+
+// @desc    Check if device/IP has already taken a free test (enforcing cooldown period)
+// Helper to fetch admin-configured test cooldown days from DB
+const getTestConfiguration = async (testKind, courseId, testTitle) => {
+  if (testKind === 'admission' || testKind === 'ielts') {
+    const freeTest = await FreeTest.findOne({ kind: testKind });
+    if (freeTest) return freeTest;
+  }
+  try {
+    let matchingCourse = null;
+    if (courseId) {
+      matchingCourse = await Course.findById(courseId);
+    }
+    if (!matchingCourse && testTitle) {
+      matchingCourse = await Course.findOne({ title: new RegExp(testTitle, 'i') });
+    }
+    if (!matchingCourse) {
+      matchingCourse = await Course.findOne({
+        $or: [
+          { isTestModule: true },
+          { price: 0 },
+          { title: /ielts/i }
+        ]
+      });
+    }
+    if (matchingCourse && matchingCourse.cooldownDays !== undefined) {
+      return matchingCourse;
+    }
+  } catch (err) {
+    console.warn('Error fetching course cooldown:', err.message);
+  }
+  return null;
+};
+
+const getTestCooldownDays = async (courseId, testTitle, testKind) => {
+  const configuration = await getTestConfiguration(testKind, courseId, testTitle);
+  return configuration ? Number(configuration.cooldownDays || 0) : 0;
 };
 
 // @desc    Check if device/IP has already taken a free test (enforcing cooldown period)
@@ -346,20 +474,24 @@ const checkTestAttempt = async (req, res) => {
     const email = req.query.email ? req.query.email.trim().toLowerCase() : '';
     const testTitle = req.query.testTitle || '';
     const courseId = req.query.courseId || null;
+    const testKind = ['admission', 'ielts'].includes(req.query.testKind) ? req.query.testKind : 'legacy';
 
-    let cooldownDays = 10;
-    if (courseId || testTitle) {
-      const courseQuery = courseId ? { _id: courseId } : { title: new RegExp(testTitle, 'i') };
-      const matchingCourse = await Course.findOne(courseQuery);
-      if (matchingCourse && matchingCourse.cooldownDays !== undefined) {
-        cooldownDays = matchingCourse.cooldownDays;
-      }
+    const cooldownDays = await getTestCooldownDays(courseId, testTitle, testKind);
+
+    if (cooldownDays <= 0) {
+      return res.json({
+        hasTakenTest: false,
+        isUnderCooldown: false,
+        cooldownDays: 0,
+        remainingDays: 0,
+        attemptDetails: null
+      });
     }
 
     const existingAttempt = await TestAttempt.findOne({
       $or: [
-        { ipAddress: clientIP },
-        ...(email ? [{ email }] : [])
+        { ipAddress: clientIP, testKind },
+        ...(email ? [{ email, testKind }] : [])
       ]
     }).sort({ attemptedAt: -1 });
 
@@ -375,7 +507,7 @@ const checkTestAttempt = async (req, res) => {
     const attemptedTime = new Date(existingAttempt.attemptedAt).getTime();
     const cooldownMs = cooldownDays * 24 * 60 * 60 * 1000;
     const timePassed = Date.now() - attemptedTime;
-    const isUnderCooldown = cooldownDays > 0 && timePassed < cooldownMs;
+    const isUnderCooldown = timePassed < cooldownMs;
 
     const remainingMs = cooldownMs - timePassed;
     const remainingDays = isUnderCooldown ? Math.ceil(remainingMs / (24 * 60 * 60 * 1000)) : 0;
@@ -403,6 +535,7 @@ const checkTestAttempt = async (req, res) => {
 const gradeTestWithAI = async (req, res) => {
   try {
     const { testTitle, candidateInfo, questions, studentAnswers, courseId } = req.body;
+    const testKind = req.body.testKind === 'ielts' ? 'ielts' : req.body.testKind === 'admission' ? 'admission' : 'legacy';
 
     if (!questions || !Array.isArray(questions) || questions.length === 0) {
       return res.status(400).json({ message: 'No test questions provided for grading.' });
@@ -413,14 +546,9 @@ const gradeTestWithAI = async (req, res) => {
     const candidateEmail = candidateInfo?.email ? candidateInfo.email.trim().toLowerCase() : '';
 
     // Determine Cooldown Days configured by Admin
-    let cooldownDays = 10;
-    const courseQuery = courseId ? { _id: courseId } : (testTitle ? { title: new RegExp(testTitle, 'i') } : null);
-    if (courseQuery) {
-      const matchingCourse = await Course.findOne(courseQuery);
-      if (matchingCourse && matchingCourse.cooldownDays !== undefined) {
-        cooldownDays = matchingCourse.cooldownDays;
-      }
-    }
+    const testConfiguration = await getTestConfiguration(testKind, courseId, testTitle);
+    const cooldownDays = testConfiguration ? Number(testConfiguration.cooldownDays || 0) : 0;
+    const gradingQuestions = testConfiguration?.questions?.length ? testConfiguration.questions : questions;
 
     // Check if IP address or Email has already completed a free test attempt within cooldown period
     const isAdminOrTeacher = req.user && (req.user.role === 'admin' || req.user.role === 'teacher');
@@ -428,8 +556,8 @@ const gradeTestWithAI = async (req, res) => {
     if (!isAdminOrTeacher && cooldownDays > 0) {
       const existingAttempt = await TestAttempt.findOne({
         $or: [
-          { ipAddress: clientIP },
-          ...(candidateEmail ? [{ email: candidateEmail }] : [])
+          { ipAddress: clientIP, testKind },
+            ...(candidateEmail ? [{ email: candidateEmail, testKind }] : [])
         ]
       }).sort({ attemptedAt: -1 });
 
@@ -454,7 +582,8 @@ const gradeTestWithAI = async (req, res) => {
       await TestAttempt.create({
         ipAddress: clientIP,
         email: candidateEmail || 'guest@nova.edu',
-        testTitle: testTitle || 'Diagnostic Test'
+        testTitle: testTitle || 'Diagnostic Test',
+        testKind
       });
     } catch (dbErr) {
       console.warn('Attempt logging error:', dbErr.message);
@@ -465,27 +594,41 @@ const gradeTestWithAI = async (req, res) => {
     let totalObtainedMarks = 0;
     let totalPossibleMaxMarks = 0;
 
+    const moduleStats = {
+      listening: { obtained: 0, max: 0 },
+      reading: { obtained: 0, max: 0 },
+      writing: { obtained: 0, max: 0 },
+      speaking: { obtained: 0, max: 0 }
+    };
+
     const questionResults = [];
     const writingTasksToEvaluate = [];
+    const speakingTasksToEvaluate = [];
 
-    // Step 1: Grade Objective Questions & Identify Writing Submissions
-    questions.forEach((q, idx) => {
-      const qId = q.id || q._id || idx + 1;
+    // Step 1: Grade Objective Questions & Identify Writing/Speaking Submissions
+    gradingQuestions.forEach((q, idx) => {
+      const qId = testConfiguration ? idx + 1 : (q.id || q._id || idx + 1);
       const qType = q.questionType || (q.options && q.options.length > 0 ? 'mcq' : 'writing');
-      const maxMarks = Number(q.maxMarks || (qType === 'writing' ? 10 : 1));
+      const section = (q.section || 'general').toLowerCase();
+      const targetSection = moduleStats[section] ? section : (qType === 'writing' ? 'writing' : (qType === 'speaking' ? 'speaking' : 'reading'));
+
+      const maxMarks = Number(q.maxMarks || (qType === 'writing' || qType === 'speaking' ? 10 : 1));
       totalPossibleMaxMarks += maxMarks;
+      moduleStats[targetSection].max += maxMarks;
 
       const studentAns = answers[qId] !== undefined ? answers[qId] : answers[idx];
 
-      if (qType === 'mcq' || qType === 'true_false') {
+      if (qType === 'mcq' || qType === 'true_false' || qType === 'list_of_headings') {
         const studentIndex = Number(studentAns);
         const correctIndex = Number(q.correctIndex || 0);
-        const isCorrect = studentIndex === correctIndex;
+        const isCorrect = !isNaN(studentIndex) && studentIndex === correctIndex;
         const marksEarned = isCorrect ? maxMarks : 0;
         totalObtainedMarks += marksEarned;
+        moduleStats[targetSection].obtained += marksEarned;
 
         questionResults.push({
           questionId: qId,
+          section: targetSection,
           questionType: qType,
           question: q.question,
           studentAnswer: q.options?.[studentIndex] || 'Not Answered',
@@ -495,15 +638,25 @@ const gradeTestWithAI = async (req, res) => {
           maxMarks,
           explanation: q.explanation || 'Objective question evaluation.'
         });
-      } else if (qType === 'fill_in_the_blank') {
+      } else if (qType === 'fill_in_the_blank' || qType === 'direct_question') {
         const studentText = String(studentAns || '').trim().toLowerCase();
         const expectedText = String(q.correctAnswerText || '').trim().toLowerCase();
-        const isCorrect = studentText !== '' && (studentText === expectedText || expectedText.includes(studentText));
+        
+        // Exact or keyword inclusion match
+        const keywords = expectedText.split(/[\s,;/]+/).filter(k => k.length > 2);
+        const isCorrect = studentText !== '' && (
+          studentText === expectedText || 
+          (keywords.length > 0 && keywords.some(kw => studentText.includes(kw))) ||
+          expectedText.includes(studentText)
+        );
+
         const marksEarned = isCorrect ? maxMarks : 0;
         totalObtainedMarks += marksEarned;
+        moduleStats[targetSection].obtained += marksEarned;
 
         questionResults.push({
           questionId: qId,
+          section: targetSection,
           questionType: qType,
           question: q.question,
           studentAnswer: studentAns || 'Not Answered',
@@ -511,20 +664,30 @@ const gradeTestWithAI = async (req, res) => {
           isCorrect,
           marksEarned,
           maxMarks,
-          explanation: q.explanation || 'Exact keyword match evaluation.'
+          explanation: q.explanation || 'Direct answer / keyword match evaluation.'
         });
       } else if (qType === 'writing') {
         writingTasksToEvaluate.push({
           questionId: qId,
+          section: targetSection,
           question: q.question,
           studentAnswerText: String(studentAns || '').trim(),
           maxMarks,
           rubric: q.explanation || q.correctAnswerText || 'Evaluate grammar, task achievement, coherence, and vocabulary.'
         });
+      } else if (qType === 'speaking') {
+        speakingTasksToEvaluate.push({
+          questionId: qId,
+          section: targetSection,
+          question: q.question,
+          studentAnswerText: String(studentAns || '').trim(),
+          maxMarks,
+          rubric: q.explanation || 'Evaluate fluency, coherence, lexical resource, and grammatical accuracy of 1-minute speech.'
+        });
       }
     });
 
-    // Step 2: AI Evaluation of Broad Writing Answers using Gemini API
+    // Step 2: AI Evaluation of Writing Tasks
     const writingEvaluations = [];
 
     for (const task of writingTasksToEvaluate) {
@@ -533,41 +696,36 @@ const gradeTestWithAI = async (req, res) => {
       if (!studentText || studentText.length < 5) {
         writingEvaluations.push({
           questionId: task.questionId,
+          section: task.section,
           question: task.question,
-          studentAnswer: studentText || 'No answer submitted',
+          studentAnswer: studentText || 'No essay submitted',
           marksEarned: 0,
           maxMarks: task.maxMarks,
           bandEstimate: 'Band 0.0',
-          feedback: 'No essay answer was submitted for this writing prompt. Candidates must write a complete response to earn points.',
+          feedback: 'No essay response was submitted for this writing prompt.',
           strengths: [],
-          improvements: ['Must write a complete essay response addressing the prompt.']
+          improvements: ['Must write a complete essay addressing the assigned task.']
         });
-        totalObtainedMarks += 0;
         continue;
       }
 
-      const promptForAI = `You are an official IELTS & Academic Admissions Examiner AI.
-Evaluate the candidate's broad writing submission strictly against the assigned question prompt and scoring rubric.
+      const promptForAI = `You are an official IELTS Writing Examiner.
+Evaluate the candidate's essay response strictly against the assigned prompt.
 
-QUESTION PROMPT: "${task.question}"
-RUBRIC / GUIDELINES: "${task.rubric}"
-CANDIDATE WRITING RESPONSE:
+PROMPT: "${task.question}"
+CANDIDATE ESSAY:
 """
 ${studentText}
 """
 
-EVALUATION DIRECTIVES:
-1. Examine if the candidate's response actually addresses the question prompt or if it is off-topic, greeting text (e.g. "hello my name is...", "how are you"), random gibberish, or incomplete.
-2. IF THE RESPONSE IS OFF-TOPIC OR IRRELEVANT: Award 0 marks, set bandEstimate to "Band 0.0", and state in the feedback specifically why the response fails to address the assigned prompt. DO NOT give false praise.
-3. IF THE RESPONSE IS RELEVANT: Evaluate task achievement, paragraph structure, coherence, lexical resource, and grammatical accuracy.
-4. Return ONLY a valid JSON object with NO markdown wrapper:
+Return ONLY a valid JSON object:
 {
   "marksEarned": 0,
   "maxMarks": 10,
-  "bandEstimate": "Band 0.0",
-  "feedback": "Specific, real-time critique of the candidate's response relative to the prompt...",
-  "strengths": ["Identified genuine strengths, or empty array if off-topic"],
-  "improvements": ["Specific actionable guidance for improvement"]
+  "bandEstimate": "Band 6.5",
+  "feedback": "Detailed critique of paragraph structure, coherence, vocabulary, and grammar...",
+  "strengths": ["Clear paragraphing"],
+  "improvements": ["Enhance range of complex sentence structures"]
 }`;
 
       try {
@@ -577,99 +735,255 @@ EVALUATION DIRECTIVES:
         if (evalJson && evalJson.marksEarned !== undefined) {
           const marks = Math.min(task.maxMarks, Math.max(0, Number(evalJson.marksEarned)));
           totalObtainedMarks += marks;
+          moduleStats[task.section].obtained += marks;
+
           writingEvaluations.push({
             questionId: task.questionId,
+            section: task.section,
             question: task.question,
             studentAnswer: studentText,
             marksEarned: marks,
             maxMarks: task.maxMarks,
-            bandEstimate: evalJson.bandEstimate || `Score: ${marks}/${task.maxMarks}`,
-            feedback: evalJson.feedback || 'Real-time AI evaluation completed.',
+            bandEstimate: evalJson.bandEstimate || `Band ${(marks / task.maxMarks * 9).toFixed(1)}`,
+            feedback: evalJson.feedback || 'AI Writing Evaluation complete.',
             strengths: Array.isArray(evalJson.strengths) ? evalJson.strengths : [],
             improvements: Array.isArray(evalJson.improvements) ? evalJson.improvements : []
           });
         } else {
-          throw new Error('Could not parse AI evaluation JSON');
+          throw new Error('Could not parse AI writing JSON');
         }
       } catch (err) {
-        console.warn('AI writing grading exception:', err.message);
+        const wordCount = studentText.split(/\s+/).filter(Boolean).length;
+        if (wordCount < 10) {
+          writingEvaluations.push({
+            questionId: task.questionId,
+            section: task.section,
+            question: task.question,
+            studentAnswer: studentText || 'No essay submitted',
+            marksEarned: 0,
+            maxMarks: task.maxMarks,
+            bandEstimate: 'Band 0.0',
+            feedback: 'No essay response was submitted for this writing prompt.',
+            strengths: [],
+            improvements: ['Must write a complete essay addressing the assigned task.']
+          });
+        } else {
+          const marks = Math.min(task.maxMarks, Math.max(1, Math.round((wordCount / 250) * task.maxMarks)));
+          totalObtainedMarks += marks;
+          moduleStats[task.section].obtained += marks;
 
-        const wordCount = studentText.split(/\s+/).length;
-        // Check if response is off-topic / greeting
-        const lowerText = studentText.toLowerCase();
-        const isOffTopic = wordCount < 35 || lowerText.includes('hello') || lowerText.includes('how are you') || lowerText.includes('my name is');
-
-        const marks = isOffTopic ? 0 : Math.min(task.maxMarks, Math.max(1, Math.round((wordCount / 150) * task.maxMarks)));
-        totalObtainedMarks += marks;
-
-        writingEvaluations.push({
-          questionId: task.questionId,
-          question: task.question,
-          studentAnswer: studentText,
-          marksEarned: marks,
-          maxMarks: task.maxMarks,
-          bandEstimate: isOffTopic ? 'Band 0.0 (Off-Topic)' : `Estimated Band: ${(marks / task.maxMarks * 9).toFixed(1)}`,
-          feedback: isOffTopic 
-            ? `The response ("${studentText}") is off-topic and fails to address the assigned writing prompt. It lacks required academic discussion and vocabulary.`
-            : `The response contains ${wordCount} words. Continue practicing clear paragraph structures and academic vocabulary.`,
-          strengths: isOffTopic ? [] : ['Basic essay attempt'],
-          improvements: isOffTopic 
-            ? ['Must address the assigned prompt directly', 'Write at least 150 words of relevant content', 'Use academic vocabulary and paragraph structure'] 
-            : ['Expand paragraph development', 'Refine complex sentence structures']
-        });
+          const calculatedBand = (marks / task.maxMarks * 9).toFixed(1);
+          writingEvaluations.push({
+            questionId: task.questionId,
+            section: task.section,
+            question: task.question,
+            studentAnswer: studentText,
+            marksEarned: marks,
+            maxMarks: task.maxMarks,
+            bandEstimate: `Band ${calculatedBand}`,
+            feedback: `Essay contains ${wordCount} words. Continue practicing paragraph cohesion and academic vocabulary.`,
+            strengths: ['Addressed essay prompt'],
+            improvements: ['Develop complex sentence structures', 'Expand academic vocabulary']
+          });
+        }
       }
     }
 
+    // Step 3: AI Evaluation of Speaking Tasks
+    const speakingEvaluations = [];
 
-    // Step 3: Compute Overall Score & AI Diagnostic Report
+    for (const task of speakingTasksToEvaluate) {
+      const studentSpeechText = (task.studentAnswerText || '').trim();
+
+      if (!studentSpeechText || studentSpeechText.length < 5) {
+        speakingEvaluations.push({
+          questionId: task.questionId,
+          section: task.section,
+          question: task.question,
+          studentAnswer: studentSpeechText || 'No speech recorded',
+          marksEarned: 0,
+          maxMarks: task.maxMarks,
+          bandEstimate: 'Band 0.0',
+          feedback: 'No 1-minute speech recording was submitted for this cue card prompt.',
+          strengths: [],
+          improvements: ['Must speak into the microphone for 1 minute on the assigned cue card topic.']
+        });
+        continue;
+      }
+
+      const promptForAI = `You are an official IELTS Speaking Examiner AI.
+Evaluate the candidate's 1-minute recorded speech transcript against the cue card prompt.
+
+CUE CARD PROMPT: "${task.question}"
+CANDIDATE TRANSCRIBED SPEECH:
+"""
+${studentSpeechText}
+"""
+
+Evaluate: Fluency & Coherence, Lexical Resource, Grammatical Range & Accuracy, and Task Completion.
+Return ONLY a valid JSON object:
+{
+  "marksEarned": 0,
+  "maxMarks": 10,
+  "bandEstimate": "Band 6.5",
+  "feedback": "Constructive evaluation of candidate's speaking fluency, sentence length, and vocabulary...",
+  "strengths": ["Spoke continuously", "Addressed cue card bullet points"],
+  "improvements": ["Use more cohesive transition connectors", "Reduce pauses"]
+}`;
+
+      try {
+        const aiText = await callAIModel(promptForAI);
+        const evalJson = extractJsonFromText(aiText);
+
+        if (evalJson && evalJson.marksEarned !== undefined) {
+          const marks = Math.min(task.maxMarks, Math.max(0, Number(evalJson.marksEarned)));
+          totalObtainedMarks += marks;
+          moduleStats[task.section].obtained += marks;
+
+          speakingEvaluations.push({
+            questionId: task.questionId,
+            section: task.section,
+            question: task.question,
+            studentAnswer: studentSpeechText,
+            marksEarned: marks,
+            maxMarks: task.maxMarks,
+            bandEstimate: evalJson.bandEstimate || `Band ${(marks / task.maxMarks * 9).toFixed(1)}`,
+            feedback: evalJson.feedback || 'AI Speaking Evaluation complete.',
+            strengths: Array.isArray(evalJson.strengths) ? evalJson.strengths : [],
+            improvements: Array.isArray(evalJson.improvements) ? evalJson.improvements : []
+          });
+        } else {
+          throw new Error('Could not parse AI speaking JSON');
+        }
+      } catch (err) {
+        const wordCount = studentSpeechText.split(/\s+/).filter(Boolean).length;
+        if (wordCount < 5) {
+          speakingEvaluations.push({
+            questionId: task.questionId,
+            section: task.section,
+            question: task.question,
+            studentAnswer: studentSpeechText || 'No speech recorded',
+            marksEarned: 0,
+            maxMarks: task.maxMarks,
+            bandEstimate: 'Band 0.0',
+            feedback: 'No speech recording was submitted for this cue card prompt.',
+            strengths: [],
+            improvements: ['Must speak into the microphone for 1 minute on the assigned cue card topic.']
+          });
+        } else {
+          const marks = Math.min(task.maxMarks, Math.max(1, Math.round((wordCount / 80) * task.maxMarks)));
+          totalObtainedMarks += marks;
+          moduleStats[task.section].obtained += marks;
+
+          const calculatedBand = (marks / task.maxMarks * 9).toFixed(1);
+          speakingEvaluations.push({
+            questionId: task.questionId,
+            section: task.section,
+            question: task.question,
+            studentAnswer: studentSpeechText,
+            marksEarned: marks,
+            maxMarks: task.maxMarks,
+            bandEstimate: `Band ${calculatedBand}`,
+            feedback: `Speech transcript contains ${wordCount} words. Continue practicing speaking continuously for full 60 seconds with clear pronunciation.`,
+            strengths: ['Spoke on topic'],
+            improvements: ['Expand speaking duration', 'Use higher band vocabulary']
+          });
+        }
+      }
+    }
+
+    // Step 4: Calculate 4-Module IELTS Band Scores
+    const calcModuleBand = (obtained, max) => {
+      if (!max || max === 0) return 0.0;
+      if (obtained === 0) return 0.0;
+      const pct = obtained / max;
+      if (pct >= 0.90) return 9.0;
+      if (pct >= 0.82) return 8.5;
+      if (pct >= 0.75) return 8.0;
+      if (pct >= 0.68) return 7.5;
+      if (pct >= 0.60) return 7.0;
+      if (pct >= 0.52) return 6.5;
+      if (pct >= 0.44) return 6.0;
+      if (pct >= 0.36) return 5.5;
+      if (pct >= 0.28) return 5.0;
+      if (pct >= 0.20) return 4.0;
+      if (pct >= 0.10) return 3.0;
+      return 2.0;
+    };
+
+    const listeningBand = calcModuleBand(moduleStats.listening.obtained, moduleStats.listening.max);
+    const readingBand = calcModuleBand(moduleStats.reading.obtained, moduleStats.reading.max);
+    
+    // Writing Band from evaluation or calculation
+    const writingEvalBand = writingEvaluations[0]?.bandEstimate ? parseFloat(writingEvaluations[0].bandEstimate.replace(/[^0-9.]/g, '')) : 0;
+    const writingBand = writingEvalBand > 0 ? writingEvalBand : calcModuleBand(moduleStats.writing.obtained, moduleStats.writing.max);
+
+    // Speaking Band from evaluation or calculation
+    const speakingEvalBand = speakingEvaluations[0]?.bandEstimate ? parseFloat(speakingEvaluations[0].bandEstimate.replace(/[^0-9.]/g, '')) : 0;
+    const speakingBand = speakingEvalBand > 0 ? speakingEvalBand : calcModuleBand(moduleStats.speaking.obtained, moduleStats.speaking.max);
+
+    // Compute Overall IELTS Band (Average rounded to nearest 0.5)
+    const rawAverageBand = (listeningBand + readingBand + writingBand + speakingBand) / 4;
+    const overallIeltsBand = (Math.round(rawAverageBand * 2) / 2).toFixed(1);
+
     const percentage = totalPossibleMaxMarks > 0 ? Math.round((totalObtainedMarks / totalPossibleMaxMarks) * 100) : 0;
     
-    let estimatedBand = 'Band 6.5';
     let performanceTier = 'Intermediate';
-    let recommendation = 'IELTS Regular Masterclass Program';
+    let recommendation = 'IELTS Regular Course';
 
-    if (percentage >= 85) {
-      estimatedBand = 'Band 8.0 - 8.5';
-      performanceTier = 'Advanced / Target Band 8+';
-      recommendation = 'IELTS Advanced Writing & Speaking Masterclass';
-    } else if (percentage >= 70) {
-      estimatedBand = 'Band 7.0 - 7.5';
-      performanceTier = 'Upper-Intermediate / Target Band 7+';
-      recommendation = 'IELTS Regular Masterclass Program';
-    } else if (percentage >= 50) {
-      estimatedBand = 'Band 6.0 - 6.5';
-      performanceTier = 'Intermediate Foundation';
+    if (testKind === 'admission') {
+      performanceTier = percentage >= 70 ? 'Private University Ready' : 'Private University Preparation Needed';
+      recommendation = percentage >= 70 ? 'Private University Evaluation Test' : 'Private University Master Course';
+    } else if (parseFloat(overallIeltsBand) >= 7.5) {
+      performanceTier = 'Advanced / Target Band 8.0+';
+      recommendation = 'IELTS Advanced Masterclass & Band Booster Program';
+    } else if (parseFloat(overallIeltsBand) >= 6.5) {
+      performanceTier = 'Upper-Intermediate / Target Band 7.5+';
       recommendation = 'IELTS Regular Program';
     } else {
-      estimatedBand = 'Band 5.0 - 5.5';
-      performanceTier = 'Beginner / Needs Core Foundation';
+      performanceTier = 'Foundation Level / Needs Core Practice';
       recommendation = 'Spoken & Basic English Foundation Course';
     }
 
+    const configuredRecommendation = testConfiguration?.recommendations?.find(item => percentage >= item.minPercent && percentage <= item.maxPercent);
+    if (configuredRecommendation) recommendation = configuredRecommendation.title;
 
     res.json({
       success: true,
+      testKind,
       candidateName: candidateInfo?.name || 'Candidate',
-      testTitle: testTitle || 'Diagnostic Evaluation Assessment',
+      testTitle: testTitle || 'IELTS Diagnostic Evaluation Assessment',
       scoreData: {
         obtainedMarks: Math.round(totalObtainedMarks * 10) / 10,
         maxMarks: totalPossibleMaxMarks,
         percentage,
-        estimatedBand,
+        overallIeltsBand: `Band ${overallIeltsBand}`,
         performanceTier,
-        recommendation
+        recommendation,
+        recommendationDetails: configuredRecommendation || null
+      },
+      moduleBands: {
+        listening: `Band ${listeningBand.toFixed(1)}`,
+        reading: `Band ${readingBand.toFixed(1)}`,
+        writing: `Band ${writingBand.toFixed(1)}`,
+        speaking: `Band ${speakingBand.toFixed(1)}`
       },
       questionResults,
       writingEvaluations,
+      speakingEvaluations,
       overallDiagnosticReport: {
-        summary: `Excellent effort! You scored ${Math.round(totalObtainedMarks * 10) / 10} out of ${totalPossibleMaxMarks} (${percentage}%). Your diagnostic profile indicates a ${performanceTier} readiness level.`,
+        summary: testKind === 'admission'
+          ? `You completed your Private University Evaluation Test. Your diagnostic score is ${percentage}% (${performanceTier}).`
+          : `You completed your IELTS 4-Module Diagnostic Evaluation! Your estimated overall proficiency is Band ${overallIeltsBand} (${performanceTier}).`,
         keyStrengths: [
-          'Active engagement in diagnostic evaluation',
-          percentage >= 70 ? 'Strong objective accuracy in grammar and logic' : 'Basic familiarity with test formats'
+          ...(testKind === 'admission'
+            ? [`Admission MCQ Score: ${percentage}%`, `Correct Answers: ${Math.round(totalObtainedMarks)} of ${Math.round(totalPossibleMaxMarks)}`]
+            : [`Listening Performance: Band ${listeningBand.toFixed(1)}`, `Reading Performance: Band ${readingBand.toFixed(1)}`, `Writing Performance: Band ${writingBand.toFixed(1)}`, `Speaking Performance: Band ${speakingBand.toFixed(1)}`])
         ],
         focusAreas: [
-          'Refine broad essay writing coherence and cohesion',
-          'Practice time management under timed exam conditions'
+          ...(testKind === 'admission'
+            ? ['Review missed admission MCQs and strengthen weak subject areas']
+            : ['Refine Task 2 writing coherence and academic vocabulary', 'Practice 1-minute speaking cue cards with fluent transition connectors'])
         ],
         recommendedCourse: recommendation
       }

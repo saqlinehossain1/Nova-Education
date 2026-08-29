@@ -20,6 +20,7 @@ import ParentDashboard from './pages/ParentDashboard';
 import FreeModules from './pages/FreeModules';
 import TakeTest from './pages/TakeTest';
 import Contact from './pages/Contact';
+import ExamTips from './pages/ExamTips';
 
 import AIConsultantWidget from './components/AIConsultantWidget';
 
@@ -36,6 +37,10 @@ const routeMetadata = {
   '/free-modules': {
     title: 'Free Assessment & Evaluation Modules | Nova Education',
     description: 'Take free interactive IELTS and academic diagnostic tests online at Nova Education to evaluate your band score readiness.'
+  },
+  '/exam-tips': {
+    title: 'Exam Preparation Tips & Masterclass Guide | Nova Education',
+    description: 'Official academic tips and high-yield scoring strategies for IELTS (Listening, Reading, Writing, Speaking) and private university entrance exams (BRAC, NSU, IBA, IUB).'
   },
   '/contact': {
     title: 'Contact Academic Support & Desk | Nova Education',
@@ -114,6 +119,7 @@ function App() {
           <Route path="/" element={<Home />} />
           <Route path="/courses" element={<Courses />} />
           <Route path="/free-modules" element={<FreeModules />} />
+          <Route path="/exam-tips" element={<ExamTips />} />
           <Route path="/take-test/:testType" element={<TakeTest />} />
           <Route path="/courses/:id" element={<CourseDetails />} />
           <Route path="/contact" element={<Contact />} />

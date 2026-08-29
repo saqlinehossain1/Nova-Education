@@ -376,6 +376,14 @@ const Navbar = () => {
             </NavLink>
 
             <NavLink
+              to="/exam-tips"
+              className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+              onClick={closeMenu}
+            >
+              Exam Tips
+            </NavLink>
+
+            <NavLink
               to="/parent"
               className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
               onClick={closeMenu}

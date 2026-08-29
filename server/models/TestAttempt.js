@@ -16,6 +16,12 @@ const testAttemptSchema = new mongoose.Schema({
     type: String,
     required: true
   },
+  testKind: {
+    type: String,
+    enum: ['admission', 'ielts', 'legacy'],
+    default: 'legacy',
+    index: true
+  },
   attemptedAt: {
     type: Date,
     default: Date.now

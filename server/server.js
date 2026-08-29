@@ -7,6 +7,7 @@ const connectDB = require('./config/db');
 dotenv.config();
 
 const seedDB = require('./scripts/seed');
+const seedExamTips = require('./scripts/seedExamTips');
 const User = require('./models/User');
 
 // Connect to MongoDB and auto-seed if empty
@@ -18,6 +19,8 @@ connectDB().then(async () => {
       await seedDB();
       console.log('Automatic database seeding complete.');
     }
+    // Auto seed exam tips if none exist
+    await seedExamTips();
   } catch (err) {
     console.error('Auto-seed check error:', err);
   }
@@ -29,12 +32,14 @@ const path = require('path');
 
 // Middlewares
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '50mb' }));
+app.use(express.urlencoded({ limit: '50mb', extended: true }));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // Routes
 app.use('/api/auth', require('./routes/authRoutes'));
 app.use('/api/courses', require('./routes/courseRoutes'));
+app.use('/api/free-tests', require('./routes/freeTestRoutes'));
 app.use('/api/enroll', require('./routes/paymentRoutes'));
 app.use('/api/forum', require('./routes/forumRoutes'));
 app.use('/api/admin', require('./routes/adminRoutes'));
@@ -51,6 +56,8 @@ app.use('/api/contact', require('./routes/contactRoutes'));
 app.use('/api/ai', require('./routes/aiRoutes'));
 app.use('/api/complaints', require('./routes/complaintRoutes'));
 app.use('/api/notifications', require('./routes/notificationRoutes'));
+app.use('/api/leads', require('./routes/leadRoutes'));
+app.use('/api/exam-tips', require('./routes/examTipRoutes'));
 
 
 // Root path handler
