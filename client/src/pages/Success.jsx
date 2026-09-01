@@ -149,8 +149,8 @@ const Success = () => {
     // Portal Access Note
     doc.setFont('helvetica', 'italic');
     doc.setFontSize(9);
-    doc.setTextColor(100, 116, 139);
-    doc.text('Sign in to your student dashboard anytime at: http://localhost:5173/login', 16, 194);
+    const loginUrl = typeof window !== 'undefined' ? `${window.location.origin}/login` : 'https://novaeducationmain.netlify.app/login';
+    doc.text(`Sign in to your student dashboard anytime at: ${loginUrl}`, 16, 194);
 
     // Footer Security Notice
     doc.setDrawColor(226, 232, 240);
