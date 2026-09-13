@@ -146,7 +146,7 @@ const AIConsultantWidget = () => {
     {
       sender: 'bot',
       type: 'greeting',
-      text: "👋 **Hello! Welcome to Nova Education.**\n\nI am your Instant Course Assistant. Select any question below to get instant answers about our **IELTS**, **Spoken English**, and **University Admission** courses!"
+      text: "👋 **Hello! Welcome to Nova Education.**\n\nI am NOVA IT, your instant assistant. Select any question below to get instant answers about our **IELTS**, **Spoken English**, and **University Admission** courses!"
     }
   ]);
   const messagesEndRef = useRef(null);
@@ -279,7 +279,7 @@ const AIConsultantWidget = () => {
             transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)'
           }}
           className="ai-consultant-trigger-button"
-          title="Nova Course Assistant"
+          title="NOVA IT"
         >
           <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
             <div style={{
@@ -308,7 +308,7 @@ const AIConsultantWidget = () => {
 
           <div className="ai-consultant-trigger-text" style={{ textAlign: 'left' }}>
             <div style={{ fontSize: '0.88rem', fontWeight: 800, color: 'var(--text-main)', letterSpacing: '0.2px' }}>
-              Course Assistant
+              NOVA IT
             </div>
             <div style={{ fontSize: '0.72rem', color: 'var(--secondary-color)', fontWeight: 600 }}>
               Instant Answers • FAQs
@@ -364,7 +364,7 @@ const AIConsultantWidget = () => {
               </div>
               <div>
                 <h4 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 800, color: 'var(--text-main)' }}>
-                  Nova Course Assistant
+                  NOVA IT
                 </h4>
                 <div style={{ fontSize: '0.72rem', color: 'var(--secondary-color)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '4px' }}>
                   <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#22C55E' }}></span> Instant Answers Available

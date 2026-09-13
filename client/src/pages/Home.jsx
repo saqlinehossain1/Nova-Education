@@ -183,7 +183,7 @@ const Home = () => {
                     <div className="card-header-status">
                       <div className="pulse-node">
                         <span className="pulse-dot"></span>
-                        <span>Live Enrollment</span>
+                        <span>Live Classes</span>
                       </div>
                       <div className="seats-counter" style={{ color: 'var(--cta-color)' }}>
                         Only <span>{seatsLeft}</span> Seats Left
